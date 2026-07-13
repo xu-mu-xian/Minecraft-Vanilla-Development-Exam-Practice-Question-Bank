@@ -1,0 +1,22 @@
+{
+  "criteria": {
+    "use_spawn_egg": {
+      "conditions": {
+        "location": [
+          {
+            "condition": "match_tool",
+            "predicate": {
+              "items": "minecraft:ghast_spawn_egg",
+              "predicates": {
+                "minecraft:custom_data": {
+                  "decorations": true
+                }
+              }
+            }
+          }
+        ]
+      },
+      "trigger": "minecraft:item_used_on_block"
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "minecraft:font/arrows.png",
+      "chars": [      ],
+      "ascent": 0
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "filter": {
+    "block": [
+      {
+        "namespace": "minecraft",
+        "path": "recipe/*"
+      }
+    ]
+  },
+  "pack": {
+    "description": "",
+    "max_format": 101.1,
+    "min_format": 101.1
+  }
+}

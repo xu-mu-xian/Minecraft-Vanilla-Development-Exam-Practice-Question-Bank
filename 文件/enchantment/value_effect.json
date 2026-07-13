@@ -1,0 +1,25 @@
+{
+  "block_experience": [
+    {
+      "effect": {
+        "type": "minecraft:add",
+        "value": {
+          "type": "minecraft:lookup",
+          "values": [
+            1, 2, 3
+          ],
+          "fallback": {
+            "type": "minecraft:clamped",
+            "value": {
+              "type": "minecraft:linear",
+              "base": 2,
+              "per_level_above_first": 0.5
+            },
+            "min": 4,
+            "max": 10
+          }
+        }
+      }
+    }
+  ]
+}

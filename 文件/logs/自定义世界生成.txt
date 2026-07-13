@@ -1,0 +1,8 @@
+[16:15:18] [Render thread/ERROR]: Registry loading errors:
+> Errors in registry minecraft:worldgen/biome:
+>> Errors in element backrooms:level0_normal:
+java.lang.IllegalStateException: Failed to parse backrooms:worldgen/biome/level0_normal.json from pack file/Tape of M.E.G.CN
+...
+at net.minecraft.client.main.Main.main(SourceFile:276)
+Caused by: java.lang.IllegalStateException: Failed to get element ResourceKey[minecraft:sound_event / backrooms:ambient.level0]
+...
