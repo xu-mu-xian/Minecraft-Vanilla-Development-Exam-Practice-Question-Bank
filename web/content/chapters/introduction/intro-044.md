@@ -3,21 +3,9 @@ id: intro-044
 chapter: introduction
 type: single
 order: 44
+material: intro-datapack-layout
 shuffleOptions: true
 ---
-
-一个数据包内的文件结构如下所示，据此回答下面两题。
-
-```text
-data/
-└─ tne/
-   ├─ function/
-   │  └─ chair/
-   │     └─ main.mcfunction
-   └─ tags/
-      └─ function/
-         └─ tick.json
-```
 
 函数标签 `data\tne\tags\function\tick.json` 的命名空间ID为
 

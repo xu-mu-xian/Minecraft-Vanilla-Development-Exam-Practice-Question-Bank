@@ -26,6 +26,7 @@ const ACCENTS = ['green', 'ochre', 'blue', 'plum'];
 const appRoot = document.querySelector('#app');
 
 let bank = null;
+let questionById = new Map();
 let progressStore = null;
 let progress = createEmptyProgress();
 let session = null;
@@ -96,6 +97,55 @@ function notify(message, tone = 'info') {
 
 function chapterQuestions(chapterId) {
   return bank.questions.filter((question) => question.chapter === chapterId);
+}
+
+function chapterItems(chapterId) {
+  return bank.items.filter((item) => item.chapter === chapterId);
+}
+
+function itemQuestions(item) {
+  return item.questionIds.map((id) => questionById.get(id)).filter(Boolean);
+}
+
+function summarizeItem(item) {
+  const questions = itemQuestions(item);
+  const states = questions.map((question) => ({
+    question,
+    record: activeRecord(progress, item.chapter, question),
+  }));
+  const answered = states.filter((state) => state.record).length;
+  const correct = states.filter((state) => state.record?.status === 'correct').length;
+  if (item.kind === 'question') {
+    const status = states[0]?.record?.status ?? null;
+    return {
+      questions,
+      answered,
+      correct,
+      status,
+      glyph: status ? STATUS_GLYPH[status] : '',
+      statusLabel: status ? STATUS_TEXT[status] : '未作答',
+    };
+  }
+  if (answered === 0) {
+    return { questions, answered, correct, status: null, glyph: '', statusLabel: '未作答' };
+  }
+  if (answered < questions.length) {
+    return {
+      questions,
+      answered,
+      correct,
+      status: 'partial',
+      glyph: '…',
+      statusLabel: `已答 ${answered} / ${questions.length}`,
+    };
+  }
+  if (states.some((state) => state.record?.status === 'incorrect')) {
+    return { questions, answered, correct, status: 'incorrect', glyph: '×', statusLabel: '已作答，有错误' };
+  }
+  if (states.every((state) => state.record?.status === 'ungraded')) {
+    return { questions, answered, correct, status: 'ungraded', glyph: '–', statusLabel: '已作答，不计分' };
+  }
+  return { questions, answered, correct, status: 'correct', glyph: '✓', statusLabel: '已完成' };
 }
 
 function makeSeed() {
@@ -235,6 +285,9 @@ function renderHome() {
     return { chapter, questions, summary: summarizeChapter(progress, chapter.id, questions) };
   });
   const totalQuestions = bank.questions.length;
+  const totalItems = bank.stats.items ?? totalQuestions;
+  const totalSlots = bank.stats.slots ?? totalQuestions;
+  const materialCount = bank.stats.materials ?? 0;
   const totalAnswered = chapterSummaries.reduce((sum, item) => sum + item.summary.answered, 0);
   const totalCorrect = chapterSummaries.reduce((sum, item) => sum + item.summary.correct, 0);
   const presentTypes = TYPE_ORDER.filter((type) => (bank.stats.byType[type] ?? 0) > 0).length;
@@ -315,7 +368,7 @@ function renderHome() {
         </div>
         <p class="section-note">按章节练习；每个章节独立记录进度。</p>
       </div>
-      <div class="notice"><strong>迁移进度：</strong>当前已收录 ${totalQuestions} 道题，按《习题册》的 ${bank.course.chapters.length} 个章节组织；尚未录入题目的章节会先显示为“题目待迁移”。目前录入的题目暂未启用数据随机。</div>
+      <div class="notice"><strong>迁移进度：</strong>当前已收录 ${totalQuestions} 道小题，组成 ${totalItems} 道大题（其中 ${materialCount} 组材料题），共 ${totalSlots} 个题目槽位；按《习题册》的 ${bank.course.chapters.length} 个章节组织。同一材料下的小题会在同一页作答，材料题按其包含的小题数占据槽位。目前录入的题目暂未启用数据随机。</div>
       <div class="chapter-grid">
         ${chapterCards}
       </div>
@@ -336,6 +389,7 @@ function renderChoiceArea(question, instance, record) {
   const isMultiple = question.type === 'multiple';
   const inputType = isMultiple ? 'checkbox' : 'radio';
   const selected = new Set(record?.selected ?? []);
+  const qid = question.id;
 
   const optionsHtml = instance.options.map((option) => {
     const isSelected = selected.has(option.label);
@@ -368,7 +422,7 @@ function renderChoiceArea(question, instance, record) {
     const note = isCorrect
       ? '已得分。'
       : (isMultiple ? '多选题需要把正确选项全部选出，且不选错误选项。' : '选错了，可以对照解析再看一遍。');
-    feedback = `<div id="answer-feedback" class="answer-feedback ${isCorrect ? 'correct' : 'incorrect'}" role="status" tabindex="-1">
+    feedback = `<div id="answer-feedback-${qid}" class="answer-feedback ${isCorrect ? 'correct' : 'incorrect'}" role="status" tabindex="-1">
       <strong>${isCorrect ? '回答正确' : '回答错误'}</strong>
       <span class="feedback-detail">正确答案：${esc(correctLabels)} · ${note}</span>
     </div>`;
@@ -376,7 +430,7 @@ function renderChoiceArea(question, instance, record) {
 
   const actions = graded
     ? `<div class="form-actions">
-        <button type="button" class="button secondary" data-action="retry">重做此题</button>
+        <button type="button" class="button secondary" data-action="retry" data-question-id="${qid}">重做此题</button>
         <span class="action-hint">清除本题作答；随机题会换一组数据</span>
       </div>`
     : `<div class="form-actions">
@@ -385,7 +439,7 @@ function renderChoiceArea(question, instance, record) {
       </div>`;
 
   const analysis = graded
-    ? `<section class="review-panel" id="review-panel" aria-label="答案解析">
+    ? `<section class="review-panel" id="review-panel-${qid}" aria-label="答案解析">
         <div class="review-block">
           <p class="review-label">解析</p>
           <div class="prose">${renderMarkdown(instance.analysis)}</div>
@@ -393,12 +447,12 @@ function renderChoiceArea(question, instance, record) {
       </section>`
     : '';
 
-  return `<form id="answer-form" class="question-form" novalidate>
+  return `<form class="question-form" data-question-id="${qid}" novalidate>
     <fieldset class="options${graded ? ' is-graded' : ''}"${graded ? ' disabled' : ''}>
       <legend class="sr-only">${isMultiple ? '选择所有正确选项' : '选择一个正确选项'}</legend>
       ${optionsHtml}
     </fieldset>
-    <div id="form-error" class="form-error" role="alert" hidden></div>
+    <div id="form-error-${qid}" class="form-error" role="alert" hidden></div>
     ${feedback}
     ${actions}
   </form>
@@ -407,12 +461,13 @@ function renderChoiceArea(question, instance, record) {
 
 function renderEssayArea(question, instance, record) {
   const saved = Boolean(record);
+  const qid = question.id;
   const feedbackAndReference = saved
-    ? `<div id="answer-feedback" class="answer-feedback ungraded" role="status" tabindex="-1">
+    ? `<div id="answer-feedback-${qid}" class="answer-feedback ungraded" role="status" tabindex="-1">
         <strong>答案已保存 · 本题不计分</strong>
         <span class="feedback-detail">对照参考答案自评，也可以修改答案后再次保存。</span>
       </div>
-      <section id="reference-panel" class="review-panel" tabindex="-1" aria-label="参考答案与解析">
+      <section id="reference-panel-${qid}" class="review-panel" tabindex="-1" aria-label="参考答案与解析">
         <div class="review-block">
           <p class="review-label">参考答案</p>
           <div class="prose">${renderMarkdown(instance.reference)}</div>
@@ -422,18 +477,18 @@ function renderEssayArea(question, instance, record) {
           <div class="prose">${renderMarkdown(instance.analysis)}</div>
         </div>
         <div class="form-actions">
-          <button type="button" class="button secondary" data-action="retry">重做此题</button>
+          <button type="button" class="button secondary" data-action="retry" data-question-id="${qid}">重做此题</button>
           <span class="action-hint">清除本题作答；随机题会换一组数据</span>
         </div>
       </section>`
     : '';
-  return `<form id="answer-form" class="question-form" novalidate>
+  return `<form class="question-form" data-question-id="${qid}" novalidate>
     <div class="essay-area">
-      <label class="field-label" for="essay-answer">你的答案</label>
-      <textarea id="essay-answer" name="answer" rows="6" placeholder="写下你的回答……">${esc(record?.answer ?? '')}</textarea>
+      <label class="field-label" for="essay-answer-${qid}">你的答案</label>
+      <textarea id="essay-answer-${qid}" class="essay-answer" name="answer" rows="6" placeholder="写下你的回答……">${esc(record?.answer ?? '')}</textarea>
       <p class="field-hint">简答题不计分。保存后可对照参考答案自评，也可以继续修改并更新。</p>
     </div>
-    <div id="form-error" class="form-error" role="alert" hidden></div>
+    <div id="form-error-${qid}" class="form-error" role="alert" hidden></div>
     <div class="form-actions">
       <button type="submit" class="button primary">${saved ? '更新保存的答案' : '保存并查看参考答案'}</button>
     </div>
@@ -441,16 +496,59 @@ function renderEssayArea(question, instance, record) {
   ${feedbackAndReference}`;
 }
 
+function renderQuestionBody(question, item, subIndex) {
+  const record = activeRecord(progress, session.chapterId, question);
+  const instanceSeed = record ? record.seed : session.seed;
+  const instance = instantiateQuestion(question, { generators, seed: instanceSeed });
+  const meta = TYPE_META[question.type];
+  const flags = [
+    question.shuffleOptions ? '<span class="meta-flag">选项随机</span>' : '',
+    question.generator ? '<span class="meta-flag">数据随机</span>' : '',
+  ].filter(Boolean).join('');
+  const typeHint = meta.hint ? `<span class="type-hint">${meta.hint}</span>` : '';
+  const answerArea = question.type === 'essay'
+    ? renderEssayArea(question, instance, record)
+    : renderChoiceArea(question, instance, record);
+  const title = question.title || (item.kind === 'material' ? `第 ${subIndex + 1} 小题` : `第 ${session.index + 1} 题`);
+  const titleId = `question-title-${question.id}`;
+
+  if (item.kind === 'material') {
+    return `<section class="material-question" data-question-id="${question.id}" aria-labelledby="${titleId}">
+      <div class="question-meta">
+        <span class="subquestion-index">第 ${subIndex + 1} 小题</span>
+        <span class="type-badge">${meta.label}</span>
+        ${typeHint}
+        ${flags}
+      </div>
+      <h3 id="${titleId}">${esc(title)}</h3>
+      <div class="prose question-stem">${renderMarkdown(instance.prompt)}</div>
+      ${answerArea}
+    </section>`;
+  }
+
+  return `<article class="question-card" aria-labelledby="${titleId}">
+    <div class="question-meta">
+      <span class="type-badge">${meta.label}</span>
+      ${typeHint}
+      ${flags}
+    </div>
+    <h2 id="${titleId}">${esc(title)}</h2>
+    <div class="prose question-stem">${renderMarkdown(instance.prompt)}</div>
+    ${answerArea}
+  </article>`;
+}
+
 function bindPracticeEvents() {
   const previous = appRoot.querySelector('#prev-question');
   const next = appRoot.querySelector('#next-question');
   const reseed = appRoot.querySelector('#reseed-button');
-  const form = appRoot.querySelector('#answer-form');
 
-  previous?.addEventListener('click', () => goToQuestion(session ? session.index - 1 : -1));
-  next?.addEventListener('click', () => goToQuestion(session ? session.index + 1 : -1));
+  previous?.addEventListener('click', () => goToItem(session ? session.index - 1 : -1));
+  next?.addEventListener('click', () => goToItem(session ? session.index + 1 : -1));
   reseed?.addEventListener('click', handleReseed);
-  form?.addEventListener('submit', handleSubmit);
+  for (const form of appRoot.querySelectorAll('form.question-form')) {
+    form.addEventListener('submit', handleSubmit);
+  }
 }
 
 function renderPractice({ keepScroll = false, focusId = null } = {}) {
@@ -458,14 +556,14 @@ function renderPractice({ keepScroll = false, focusId = null } = {}) {
     return;
   }
   const scrollY = window.scrollY;
-  const { chapter, questions, index, chapterId } = session;
-  const question = questions[index];
-  const record = activeRecord(progress, chapterId, question);
-  const instanceSeed = record ? record.seed : session.seed;
+  const { chapter, items, index, chapterId } = session;
+  const item = items[index];
+  const questions = itemQuestions(item);
+  const chapterAll = chapterQuestions(chapterId);
 
-  let instance;
+  let renderedQuestions;
   try {
-    instance = instantiateQuestion(question, { generators, seed: instanceSeed });
+    renderedQuestions = questions.map((question, subIndex) => renderQuestionBody(question, item, subIndex));
   } catch (error) {
     console.error(error);
     setTitle(chapter.title);
@@ -484,35 +582,52 @@ function renderPractice({ keepScroll = false, focusId = null } = {}) {
   }
 
   setTitle(`${chapter.title} · 练习`);
-  const summary = summarizeChapter(progress, chapterId, questions);
+  const summary = summarizeChapter(progress, chapterId, chapterAll);
   const percent = summary.total > 0 ? Math.round((summary.answered / summary.total) * 100) : 0;
   const chapterIndex = bank.course.chapters.findIndex((item) => item.id === chapterId);
-  const meta = TYPE_META[question.type];
-  const flags = [
-    question.shuffleOptions ? '<span class="meta-flag">选项随机</span>' : '',
-    question.generator ? '<span class="meta-flag">数据随机</span>' : '',
-  ].filter(Boolean).join('');
-  const typeHint = meta.hint ? `<span class="type-hint">${meta.hint}</span>` : '';
 
-  const navButtons = questions.map((item, itemIndex) => {
-    const itemRecord = activeRecord(progress, chapterId, item);
-    const statusClass = itemRecord ? ` is-${itemRecord.status}` : '';
-    const mark = itemRecord ? (STATUS_GLYPH[itemRecord.status] ?? '') : '';
-    const statusLabel = itemRecord ? (STATUS_TEXT[itemRecord.status] ?? '已作答') : '未作答';
+  const navButtons = items.map((navItem, itemIndex) => {
+    const state = summarizeItem(navItem);
+    const statusClass = state.status ? ` is-${state.status}` : '';
+    const mark = state.glyph;
+    const slotBadge = navItem.slots > 1
+      ? `<span class="nav-slots" aria-hidden="true">${navItem.slots}</span>`
+      : '';
     const currentClass = itemIndex === index ? ' is-current' : '';
-    return `<button type="button" class="nav-pill${statusClass}${currentClass}" data-action="go-question" data-index="${itemIndex}" aria-label="第 ${itemIndex + 1} 题，${statusLabel}${itemIndex === index ? '，当前题' : ''}"${itemIndex === index ? ' aria-current="true"' : ''}>
+    const label = `第 ${itemIndex + 1} 题${navItem.kind === 'material' ? `，材料题，占 ${navItem.slots} 个槽位` : ''}，${state.statusLabel}${itemIndex === index ? '，当前题' : ''}`;
+    return `<button type="button" class="nav-pill${statusClass}${currentClass}" data-action="go-question" data-index="${itemIndex}" aria-label="${esc(label)}" title="${esc(label)}"${itemIndex === index ? ' aria-current="true"' : ''}>
       <span class="nav-number">${itemIndex + 1}</span>
+      ${slotBadge}
       <span class="nav-mark" aria-hidden="true">${mark}</span>
     </button>`;
   }).join('\n');
 
-  const currentUsesSavedSeed = instanceSeed !== session.seed;
-  const seedHint = currentUsesSavedSeed
-    ? `当前题已作答，显示的是作答时种子 ${esc(instanceSeed)} 的版本。`
-    : '已作答的题目会保留作答时的题面与选项顺序；“重做此题”会清除该题作答，随机题会换一组数据。';
-  const answerArea = question.type === 'essay'
-    ? renderEssayArea(question, instance, record)
-    : renderChoiceArea(question, instance, record);
+  const savedSeeds = questions
+    .map((question) => activeRecord(progress, chapterId, question)?.seed)
+    .filter((seed) => seed && seed !== session.seed);
+  let seedHint;
+  if (item.kind === 'material') {
+    seedHint = '材料下各小题独立作答、独立保存；已作答的小题会保留作答时的题面与选项顺序，“重做此题”只清除该小题的作答。';
+  } else if (savedSeeds.length > 0) {
+    seedHint = `当前题已作答，显示的是作答时种子 ${esc(savedSeeds[0])} 的版本。`;
+  } else {
+    seedHint = '已作答的题目会保留作答时的题面与选项顺序；“重做此题”会清除该题作答，随机题会换一组数据。';
+  }
+
+  let questionBody;
+  if (item.kind === 'material') {
+    questionBody = `<article class="question-card material-card" data-item-id="${esc(item.id)}">
+      <div class="question-meta">
+        <span class="type-badge material-badge">材料题</span>
+        <span class="type-hint">共 ${questions.length} 道小题 · 占 ${item.slots} 个槽位</span>
+      </div>
+      <h2>${esc(item.title || '材料题')}</h2>
+      <div class="prose material-prompt">${renderMarkdown(item.prompt)}</div>
+      ${renderedQuestions.join('\n')}
+    </article>`;
+  } else {
+    questionBody = renderedQuestions[0];
+  }
 
   const content = `
     <div class="practice-head">
@@ -524,7 +639,7 @@ function renderPractice({ keepScroll = false, focusId = null } = {}) {
 
     <section class="practice-toolbar" aria-label="练习状态与随机种子">
       <div class="toolbar-progress">
-        <div class="toolbar-line"><span>第 <strong>${index + 1}</strong> / ${summary.total} 题</span><span>已答 ${summary.answered} · 答对 ${summary.correct}</span></div>
+        <div class="toolbar-line"><span>第 <strong>${index + 1}</strong> / ${items.length} 题${item.slots > 1 ? ` · 本题占 ${item.slots} 个槽位` : ''}</span><span>已答 ${summary.answered} · 答对 ${summary.correct} · 本章共 ${summary.total} 个槽位</span></div>
         <div class="progress" role="progressbar" aria-label="本章作答进度" aria-valuemin="0" aria-valuemax="${summary.total}" aria-valuenow="${summary.answered}"><span style="width:${percent}%"></span></div>
       </div>
       <div class="toolbar-seed">
@@ -536,20 +651,11 @@ function renderPractice({ keepScroll = false, focusId = null } = {}) {
 
     <nav class="question-nav" aria-label="题目导航">${navButtons}</nav>
 
-    <article class="question-card">
-      <div class="question-meta">
-        <span class="type-badge">${meta.label}</span>
-        ${typeHint}
-        ${flags}
-      </div>
-      <h2>${esc(question.title || `第 ${index + 1} 题`)}</h2>
-      <div class="prose question-stem">${renderMarkdown(instance.prompt)}</div>
-      ${answerArea}
-    </article>
+    ${questionBody}
 
     <div class="question-pager">
       <button type="button" class="button ghost" id="prev-question"${index === 0 ? ' disabled' : ''}>← 上一题</button>
-      <button type="button" class="button ghost" id="next-question"${index === questions.length - 1 ? ' disabled' : ''}>下一题 →</button>
+      <button type="button" class="button ghost" id="next-question"${index === items.length - 1 ? ' disabled' : ''}>下一题 →</button>
     </div>
   `;
 
@@ -570,8 +676,8 @@ function renderPractice({ keepScroll = false, focusId = null } = {}) {
   }
 }
 
-function goToQuestion(nextIndex) {
-  if (!session || !Number.isInteger(nextIndex) || nextIndex < 0 || nextIndex >= session.questions.length) {
+function goToItem(nextIndex) {
+  if (!session || !Number.isInteger(nextIndex) || nextIndex < 0 || nextIndex >= session.items.length) {
     return;
   }
   session.index = nextIndex;
@@ -588,11 +694,16 @@ function handleReseed() {
   notify('已生成新的随机种子；已作答的题目会继续显示作答时的题面。', 'info');
 }
 
-function handleRetry() {
+function handleRetry(questionId) {
   if (!session) {
     return;
   }
-  const question = session.questions[session.index];
+  const item = session.items[session.index];
+  const questions = itemQuestions(item);
+  const question = questionId ? questions.find((candidate) => candidate.id === questionId) : questions[0];
+  if (!question) {
+    return;
+  }
   const removed = deleteRecord(progress, session.chapterId, question.id);
   if (!removed) {
     return;
@@ -601,7 +712,10 @@ function handleRetry() {
   session.seed = makeSeed();
   replacePracticeHash();
   renderPractice({ keepScroll: true });
-  appRoot.querySelector('.question-card')?.scrollIntoView({ block: 'start', behavior: 'auto' });
+  const target = item.kind === 'material'
+    ? appRoot.querySelector(`[data-question-id="${question.id}"]`)
+    : appRoot.querySelector('.question-card');
+  target?.scrollIntoView({ block: 'start', behavior: 'auto' });
   if (!saved) {
     notify('已清除本题作答，但无法写入浏览器本地存储。', 'warning');
   } else {
@@ -609,8 +723,8 @@ function handleRetry() {
   }
 }
 
-function showFormError(message, focusTarget) {
-  const errorBox = appRoot.querySelector('#form-error');
+function showFormError(questionId, message, focusTarget) {
+  const errorBox = appRoot.querySelector(`#form-error-${questionId}`);
   if (errorBox) {
     errorBox.textContent = message;
     errorBox.hidden = false;
@@ -623,14 +737,21 @@ function handleSubmit(event) {
   if (!session) {
     return;
   }
-  const question = session.questions[session.index];
+  const form = event.target instanceof Element ? event.target.closest('form.question-form') : null;
+  if (!form) {
+    return;
+  }
+  const question = questionById.get(form.dataset.questionId);
+  if (!question || !itemQuestions(session.items[session.index]).some((candidate) => candidate.id === question.id)) {
+    return;
+  }
   const record = activeRecord(progress, session.chapterId, question);
 
   if (question.type === 'essay') {
-    const textarea = appRoot.querySelector('#essay-answer');
+    const textarea = form.querySelector('.essay-answer');
     const answer = textarea ? textarea.value.trim() : '';
     if (answer.length === 0) {
-      showFormError('请先写下你的答案，再保存。', textarea);
+      showFormError(question.id, '请先写下你的答案，再保存。', textarea);
       return;
     }
     const usedSeed = record ? record.seed : session.seed;
@@ -643,7 +764,7 @@ function handleSubmit(event) {
       answer,
     });
     const saved = progressStore.save(progress);
-    renderPractice({ keepScroll: true, focusId: 'reference-panel' });
+    renderPractice({ keepScroll: true, focusId: `reference-panel-${question.id}` });
     if (!saved) {
       notify('答案已保存在当前页面，但无法写入浏览器本地存储。', 'warning');
     }
@@ -653,11 +774,12 @@ function handleSubmit(event) {
   if (record) {
     return;
   }
-  const selected = [...appRoot.querySelectorAll('#answer-form input[name="choice"]:checked')].map((input) => input.value);
+  const selected = [...form.querySelectorAll('input[name="choice"]:checked')].map((input) => input.value);
   if (selected.length === 0) {
     showFormError(
+      question.id,
       question.type === 'multiple' ? '请至少选择一个选项。' : '请先选择一个选项。',
-      appRoot.querySelector('#answer-form input[name="choice"]'),
+      form.querySelector('input[name="choice"]'),
     );
     return;
   }
@@ -667,7 +789,7 @@ function handleSubmit(event) {
     instance = instantiateQuestion(question, { generators, seed: session.seed });
   } catch (error) {
     console.error(error);
-    showFormError(`题目实例化失败：${error instanceof Error ? error.message : String(error)}`);
+    showFormError(question.id, `题目实例化失败：${error instanceof Error ? error.message : String(error)}`);
     return;
   }
   const correctLabels = instance.options.filter((option) => option.correct).map((option) => option.label);
@@ -681,7 +803,7 @@ function handleSubmit(event) {
     answer: null,
   });
   const saved = progressStore.save(progress);
-  renderPractice({ keepScroll: true, focusId: 'answer-feedback' });
+  renderPractice({ keepScroll: true, focusId: `answer-feedback-${question.id}` });
   if (!saved) {
     notify('这道题已完成判分，但无法写入浏览器本地存储，刷新后可能丢失。', 'warning');
   }
@@ -697,9 +819,9 @@ function handleDelegatedClick(event) {
   }
   const action = trigger.dataset.action;
   if (action === 'retry') {
-    handleRetry();
+    handleRetry(trigger.dataset.questionId);
   } else if (action === 'go-question' && session) {
-    goToQuestion(Number(trigger.dataset.index));
+    goToItem(Number(trigger.dataset.index));
   }
 }
 
@@ -720,8 +842,8 @@ function handleRoute() {
         window.scrollTo(0, 0);
         return;
       }
-      const questions = chapterQuestions(chapter.id);
-      if (questions.length === 0) {
+      const items = chapterItems(chapter.id);
+      if (items.length === 0) {
         session = null;
         renderEmptyChapter(chapter);
         window.scrollTo(0, 0);
@@ -730,7 +852,7 @@ function handleRoute() {
       session = {
         chapterId: chapter.id,
         chapter,
-        questions,
+        items,
         seed: route.seed || makeSeed(),
         index: 0,
       };
@@ -756,6 +878,7 @@ async function init() {
       throw new Error(`加载 data/bank.json 失败（HTTP ${response.status}）`);
     }
     bank = await response.json();
+    questionById = new Map(bank.questions.map((question) => [question.id, question]));
     progressStore = createProgressStore(window.localStorage);
     progress = progressStore.load();
     appRoot.addEventListener('click', handleDelegatedClick);

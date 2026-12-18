@@ -3,12 +3,9 @@ id: intro-058
 chapter: introduction
 type: single
 order: 58
+material: intro-player-loading
 shuffleOptions: true
 ---
-
-如图所示，一个世界中有 P1、P2 两个玩家，其中 P1 为世界所有者。已知 P1 的渲染距离为 5，模拟距离为 4；P2 的渲染距离为 4，模拟距离为 6。据此回答下面两题。
-
-![双玩家加载等级题图](media/intro-two-players.png)
 
 若该世界为专用服务器世界，则区块C的加载类型为
 

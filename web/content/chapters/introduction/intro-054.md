@@ -3,12 +3,9 @@ id: intro-054
 chapter: introduction
 type: single
 order: 54
+material: intro-debug-screen
 shuffleOptions: false
 ---
-
-一个玩家打开了调试屏幕，如图所示，据此回答下面两题。
-
-![调试屏幕](media/intro-debug-screen.png)
 
 调试屏幕中与游戏刻、帧有关的说法**错误**的是
 

@@ -3,12 +3,9 @@ id: font-003
 chapter: fonts
 type: single
 order: 3
+material: font-unifont-glyph
 shuffleOptions: true
 ---
-
-出于特殊需要，一个字符 Ue000 需要使用 GNU Unifont 字体，该字体被存储于 `assets\minecraft\font\special.zip\e000.hex` 中。`e000.hex` 的内容如下，据此回答本题。
-
-> 原书迁移说明：原书称此处展示 `e000.hex` 的内容，但提供的 Typst 源文件中未包含该内容，未作补写。
 
 使用该字体的Ue000字符从上往下第6行像素的字形为
 

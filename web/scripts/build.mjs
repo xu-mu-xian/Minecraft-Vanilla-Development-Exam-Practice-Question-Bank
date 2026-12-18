@@ -18,6 +18,7 @@ const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 const CONTENT_DIR = path.join(WEB_ROOT, 'content');
 const COURSE_FILE = path.join(CONTENT_DIR, 'course.yml');
 const CHAPTERS_DIR = path.join(CONTENT_DIR, 'chapters');
+const MATERIALS_DIR = path.join(CONTENT_DIR, 'materials');
 const GENERATORS_DIR = path.join(CONTENT_DIR, 'generators');
 const MEDIA_DIR = path.join(CONTENT_DIR, 'media');
 const PUBLIC_DIR = path.join(WEB_ROOT, 'public');
@@ -26,7 +27,8 @@ const DIST_DIR = path.join(WEB_ROOT, 'dist');
 const KATEX_DIST_DIR = path.join(WEB_ROOT, 'node_modules', 'katex', 'dist');
 
 const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
-const QUESTION_KEYS = new Set(['id', 'chapter', 'type', 'title', 'order', 'tags', 'shuffleOptions', 'generator']);
+const QUESTION_KEYS = new Set(['id', 'chapter', 'type', 'title', 'order', 'tags', 'shuffleOptions', 'generator', 'material']);
+const MATERIAL_KEYS = new Set(['id', 'chapter', 'title', 'order', 'tags', 'slots']);
 const COURSE_KEYS = new Set(['title', 'description', 'chapters']);
 const CHAPTER_KEYS = new Set(['id', 'title', 'description']);
 const SECTION_NAMES = new Set(['选项', '解析', '参考答案']);
@@ -351,6 +353,15 @@ function parseQuestionFile(source, file, chapterIds, errors) {
     generator = typeof data.generator === 'string' ? data.generator : null;
   }
 
+  let material = null;
+  if (data.material !== undefined) {
+    check(
+      typeof data.material === 'string' && SLUG_PATTERN.test(data.material),
+      'material 必须是材料组 id（小写字母、数字或连字符，不含路径和 .md 后缀）',
+    );
+    material = typeof data.material === 'string' ? data.material : null;
+  }
+
   if (!metadataOk) {
     return null;
   }
@@ -433,6 +444,9 @@ function parseQuestionFile(source, file, chapterIds, errors) {
     prompt: stem,
     analysis,
   };
+  if (material) {
+    fields.material = material;
+  }
   if (isChoice) {
     fields.options = options;
     if (!generator) {
@@ -443,6 +457,82 @@ function parseQuestionFile(source, file, chapterIds, errors) {
   }
 
   return { fields, sourceFile: file, source: toPosix(file) };
+}
+
+function parseMaterialFile(source, file, chapterIds, errors) {
+  const before = errors.length;
+  const fail = (message) => errors.push(`${toPosix(file)}: ${message}`);
+  const text = source.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  const frontmatter = text.match(/^---[ \t]*\n([\s\S]*?)\n---[ \t]*(?:\n|$)/);
+  if (!frontmatter) {
+    fail('缺少 YAML front matter（文件必须以单独一行的 --- 开始和结束）');
+    return null;
+  }
+
+  const prompt = text.slice(frontmatter[0].length).trim();
+  if (prompt.length === 0) {
+    fail('材料正文为空（请在 front matter 之后写共用题干）');
+    return null;
+  }
+
+  let data;
+  try {
+    data = yaml.load(frontmatter[1], { schema: yaml.JSON_SCHEMA });
+  } catch (error) {
+    fail(`front matter 的 YAML 解析失败：${error.message}`);
+    return null;
+  }
+  if (!isPlainObject(data)) {
+    fail('front matter 必须是 YAML 对象');
+    return null;
+  }
+
+  const check = (condition, message) => {
+    if (!condition) {
+      fail(message);
+    }
+  };
+  const unknownKeys = Object.keys(data).filter((key) => !MATERIAL_KEYS.has(key));
+  check(unknownKeys.length === 0, `front matter 包含不支持的字段：${unknownKeys.join('、') || '(空)'}`);
+  check(typeof data.id === 'string' && SLUG_PATTERN.test(data.id), 'id 必须是小写字母、数字或连字符组成的标识');
+  check(
+    typeof data.chapter === 'string' && chapterIds.has(data.chapter),
+    `chapter "${data.chapter ?? ''}" 不在 content/course.yml 的 chapters 中`,
+  );
+  check(typeof data.title === 'string' && data.title.trim().length > 0, 'title 必须是非空字符串');
+  check(typeof data.order === 'number' && Number.isFinite(data.order), 'order 必须是有限数字');
+  check(data.slots !== undefined && Number.isInteger(data.slots) && data.slots >= 1, 'slots 必须是大于等于 1 的整数');
+
+  let tags = [];
+  if (data.tags !== undefined) {
+    if (!Array.isArray(data.tags)) {
+      check(false, 'tags 必须是字符串数组');
+    } else {
+      for (const [index, tag] of data.tags.entries()) {
+        check(typeof tag === 'string' && tag.trim().length > 0, `tags[${index}] 必须是非空字符串`);
+        if (typeof tag === 'string' && tag.trim().length > 0) {
+          tags.push(tag.trim());
+        }
+      }
+      tags = [...new Set(tags)];
+    }
+  }
+
+  if (errors.length > before) {
+    return null;
+  }
+  return {
+    fields: {
+      id: data.id,
+      chapter: data.chapter,
+      title: data.title.trim(),
+      order: data.order,
+      tags,
+      slots: data.slots,
+      prompt,
+    },
+    source: toPosix(file),
+  };
 }
 
 async function loadGenerators(errors) {
@@ -557,6 +647,22 @@ async function main() {
   const warnings = [];
   const { course, chapterIds } = await loadCourse();
 
+  const materialFiles = await walkFiles(MATERIALS_DIR, (file) => file.endsWith('.md'));
+  const parsedMaterials = [];
+  const materialById = new Map();
+  for (const file of materialFiles) {
+    const parsed = parseMaterialFile(await readFile(file, 'utf8'), file, chapterIds, errors);
+    if (!parsed) {
+      continue;
+    }
+    if (materialById.has(parsed.fields.id)) {
+      errors.push(`${parsed.source}: 材料题 id "${parsed.fields.id}" 重复（另一处：${materialById.get(parsed.fields.id).source}）`);
+      continue;
+    }
+    materialById.set(parsed.fields.id, parsed);
+    parsedMaterials.push(parsed);
+  }
+
   const questionFiles = await walkFiles(CHAPTERS_DIR, (file) => file.endsWith('.md'));
   const parsedQuestions = [];
   const seenIds = new Map();
@@ -571,6 +677,38 @@ async function main() {
     }
     seenIds.set(parsed.fields.id, parsed.source);
     parsedQuestions.push(parsed);
+  }
+  const materialQuestionIds = new Map([...materialById.keys()].map((id) => [id, []]));
+  for (const parsed of parsedQuestions) {
+    const materialId = parsed.fields.material;
+    if (!materialId) {
+      continue;
+    }
+    const material = materialById.get(materialId);
+    if (!material) {
+      errors.push(`${parsed.source}: 引用了不存在的材料题 "${materialId}"；请在 content/materials/ 中定义`);
+      continue;
+    }
+    if (material.fields.chapter !== parsed.fields.chapter) {
+      errors.push(`${parsed.source}: 所属章节 "${parsed.fields.chapter}" 与材料题 "${materialId}" 的章节 "${material.fields.chapter}" 不一致`);
+      continue;
+    }
+    materialQuestionIds.get(materialId).push(parsed);
+  }
+  const allQuestionIds = new Set(parsedQuestions.map((parsed) => parsed.fields.id));
+  const childrenByMaterial = new Map();
+  for (const material of parsedMaterials) {
+    const { id, slots } = material.fields;
+    if (allQuestionIds.has(id)) {
+      errors.push(`${material.source}: 材料题 id "${id}" 与一道小题的 id 重复`);
+    }
+    const children = materialQuestionIds.get(id);
+    childrenByMaterial.set(id, children);
+    if (children.length === 0) {
+      errors.push(`${material.source}: 材料题没有关联任何小题（请在小题 front matter 写 material: ${id}）`);
+    } else if (children.length !== slots) {
+      errors.push(`${material.source}: slots 为 ${slots}，但关联了 ${children.length} 道小题；slots 必须等于其所占的小题数`);
+    }
   }
 
   const { loaded: generatorFunctions, modules: generatorModules } = await loadGenerators(errors);
@@ -637,31 +775,78 @@ async function main() {
   }
 
   const orderValue = (value) => (value === null ? Number.POSITIVE_INFINITY : value);
-  questions.sort((left, right) => {
+  const compareByOrder = (left, right) => {
     const leftOrder = orderValue(left.order);
     const rightOrder = orderValue(right.order);
     if (leftOrder !== rightOrder) {
       return leftOrder - rightOrder;
     }
     return compareText(left.id, right.id);
-  });
+  };
+  questions.sort(compareByOrder);
 
   const byType = Object.fromEntries(QUESTION_TYPES.map((type) => [type, 0]));
   for (const question of questions) {
     byType[question.type] += 1;
   }
 
+  const questionById = new Map(questions.map((question) => [question.id, question]));
+  const chapterOrder = new Map(course.chapters.map((chapter, index) => [chapter.id, index]));
+  const items = [];
+  for (const question of questions) {
+    if (!question.material) {
+      items.push({
+        kind: 'question',
+        id: question.id,
+        chapter: question.chapter,
+        title: question.title,
+        order: question.order,
+        tags: question.tags,
+        slots: 1,
+        questionIds: [question.id],
+      });
+    }
+  }
+  for (const material of parsedMaterials) {
+    const { id, chapter, title, order, tags, slots, prompt } = material.fields;
+    const questionIds = childrenByMaterial.get(id)
+      .map((parsed) => questionById.get(parsed.fields.id))
+      .sort(compareByOrder)
+      .map((question) => question.id);
+    items.push({
+      kind: 'material',
+      id,
+      chapter,
+      title,
+      order,
+      tags,
+      slots,
+      prompt,
+      questionIds,
+    });
+  }
+  items.sort((left, right) => {
+    const chapterDelta = chapterOrder.get(left.chapter) - chapterOrder.get(right.chapter);
+    return chapterDelta !== 0 ? chapterDelta : compareByOrder(left, right);
+  });
+  const materialCount = items.filter((item) => item.kind === 'material').length;
+  const totalSlots = items.reduce((sum, item) => sum + item.slots, 0);
+
   const bank = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     engineVersion: ENGINE_VERSION,
     generatorDigest,
     course,
     stats: {
       chapters: course.chapters.length,
       questions: questions.length,
+      items: items.length,
+      materials: materialCount,
+      slots: totalSlots,
       byType,
     },
     questions,
+    items,
   };
 
   await buildApplication(warnings);
@@ -671,7 +856,7 @@ async function main() {
   for (const warning of warnings) {
     console.warn(`提示：${warning}`);
   }
-  console.log(`构建完成：${questions.length} 道题，${course.chapters.length} 个章节 → ${toPosix(DIST_DIR)}/`);
+  console.log(`构建完成：${questions.length} 道题 / ${items.length} 道大题（${materialCount} 组材料题，共 ${totalSlots} 个槽位），${course.chapters.length} 个章节 → ${toPosix(DIST_DIR)}/`);
 }
 
 main().catch((error) => {

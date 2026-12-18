@@ -883,6 +883,28 @@ main.page-container {
   text-align: center;
 }
 
+.nav-pill .nav-slots {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 5px;
+  background: #e7eddf;
+  color: #42603a;
+  font-size: 0.62rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+}
+
+.nav-pill.is-partial {
+  border-color: #c2d3b1;
+  background: #edf4e5;
+  color: #3b5c37;
+}
+
 .nav-pill.is-correct {
   border-color: var(--green-line);
   background: var(--green-soft);
@@ -923,6 +945,17 @@ main.page-container {
 .nav-pill.is-current.is-ungraded {
   background: #766026;
   border-color: #766026;
+  color: #fffdf5;
+}
+
+.nav-pill.is-current.is-partial {
+  background: #4c6a3c;
+  border-color: #4c6a3c;
+  color: #fffdf5;
+}
+
+.nav-pill.is-current .nav-slots {
+  background: rgba(255, 253, 245, 0.18);
   color: #fffdf5;
 }
 
@@ -980,6 +1013,43 @@ main.page-container {
   font-weight: 800;
   letter-spacing: -0.01em;
   line-height: 1.45;
+}
+
+.material-badge {
+  background: #8a5a2e;
+  letter-spacing: 0.04em;
+}
+
+.material-prompt {
+  margin-bottom: 0;
+}
+
+.material-question {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px dashed var(--line-strong);
+  scroll-margin-top: 84px;
+}
+
+.material-question h3 {
+  margin: 0 0 10px;
+  font-size: clamp(1.08rem, 1.9vw, 1.3rem);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.45;
+}
+
+.subquestion-index {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  background: #e8efe1;
+  border-radius: 6px;
+  color: #34543e;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.6;
 }
 
 /* ---------- Markdown / KaTeX ---------- */
@@ -1427,7 +1497,7 @@ main.page-container {
   font-weight: 700;
 }
 
-#essay-answer {
+.essay-answer {
   display: block;
   width: 100%;
   min-height: 150px;
@@ -1445,12 +1515,12 @@ main.page-container {
     box-shadow 0.15s ease;
 }
 
-#essay-answer::placeholder {
+.essay-answer::placeholder {
   color: var(--faint);
   opacity: 1;
 }
 
-#essay-answer:focus {
+.essay-answer:focus {
   background: #fffdf8;
   border-color: #79986f;
   outline: none;
@@ -1637,6 +1707,15 @@ main.page-container {
     gap: 6px 8px;
   }
 
+  .material-question {
+    margin-top: 18px;
+    padding-top: 18px;
+  }
+
+  .material-question h3 {
+    font-size: 1.15rem;
+  }
+
   .options {
     margin-top: 18px;
   }
@@ -1681,6 +1760,10 @@ main.page-container {
 
   .question-card h2 {
     font-size: 1.3rem;
+  }
+
+  .material-question h3 {
+    font-size: 1.08rem;
   }
 }
 

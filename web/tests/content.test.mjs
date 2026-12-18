@@ -29,6 +29,9 @@ const miscContentFormats = bank.questions.filter((question) => question.chapter 
 const worldGeneration = bank.questions.filter((question) => question.chapter === 'world-generation');
 const migrated = bank.questions;
 const byId = new Map(migrated.map((question) => [question.id, question]));
+const items = bank.items;
+const materials = items.filter((item) => item.kind === 'material');
+const materialById = new Map(materials.map((item) => [item.id, item]));
 const single = migrated.filter((question) => question.type === 'single');
 const essay = migrated.filter((question) => question.type === 'essay');
 
@@ -42,13 +45,19 @@ const FIXED_ORDER_IDS = [
   'exec-001', 'model-002', 'model-004', 'misc-003', 'worldgen-002', 'worldgen-003',
 ];
 
-test('按原书划分出 19 个章节，已录入全部 160 题（谓词章原书暂无题目）', () => {
-  assert.equal(bank.schemaVersion, 1);
+test('按原书划分出 19 个章节，已录入全部 160 道小题与 154 道大题（谓词章原书暂无题目）', () => {
+  assert.equal(bank.schemaVersion, 2);
   assert.deepEqual(bank.stats, {
     chapters: 19,
     questions: 160,
+    items: 154,
+    materials: 5,
+    slots: 160,
     byType: { single: 123, multiple: 0, true_false: 0, essay: 37 },
   });
+  assert.equal(items.length, 154);
+  assert.equal(materials.length, 5);
+  assert.equal(items.reduce((sum, item) => sum + item.slots, 0), 160);
   assert.deepEqual(bank.course.chapters.map((chapter) => chapter.id), [
     'introduction', 'coordinates', 'uuid-and-selectors', 'nbt-format',
     'text-components-and-chat-types', 'world-save-format', 'scoreboard', 'execute',
@@ -97,8 +106,53 @@ test('按原书划分出 19 个章节，已录入全部 160 题（谓词章原�
   assert.deepEqual(worldGeneration.map((question) => question.id), ['worldgen-001', 'worldgen-002', 'worldgen-003', 'worldgen-004']);
   const chapterIds = bank.course.chapters.map((chapter) => chapter.id);
   assert.ok(bank.questions.every((question) => chapterIds.includes(question.chapter)));
+  assert.ok(items.every((item) => chapterIds.includes(item.chapter)));
   assert.deepEqual(Object.keys(bank.stats.byType), ['single', 'multiple', 'true_false', 'essay']);
   assert.deepEqual({ single: single.length, essay: essay.length, other: migrated.length - single.length - essay.length }, { single: 123, essay: 37, other: 0 });
+});
+
+test('5 组共用材料的小题在同一道大题内，题目槽位等于所包含的小题数', () => {
+  assert.deepEqual(materials.map((item) => item.id), [
+    'intro-datapack-layout', 'intro-debug-screen', 'intro-player-loading', 'nbt-game-storage', 'font-unifont-glyph',
+  ]);
+  const expected = new Map([
+    ['intro-datapack-layout', ['intro-043', 'intro-044']],
+    ['intro-debug-screen', ['intro-053', 'intro-054']],
+    ['intro-player-loading', ['intro-057', 'intro-058']],
+    ['nbt-game-storage', ['nbt-001', 'nbt-002']],
+    ['font-unifont-glyph', ['font-001', 'font-002', 'font-003']],
+  ]);
+  const itemIds = new Set();
+  for (const item of items) {
+    assert.ok(!itemIds.has(item.id), `大题 id 不应重复：${item.id}`);
+    itemIds.add(item.id);
+    assert.equal(item.questionIds.length, item.slots, `${item.id} 的 slots 必须等于所含小题数`);
+    assert.ok(item.questionIds.length >= 1);
+    for (const childId of item.questionIds) {
+      const child = byId.get(childId);
+      assert.ok(child, `${item.id} 引用了不存在的小题 ${childId}`);
+      assert.equal(child.chapter, item.chapter);
+      if (item.kind === 'material') {
+        assert.equal(child.material, item.id, `${childId} 应反向标记材料 ${item.id}`);
+        assert.notEqual(child.prompt, item.prompt, `${childId} 应只保留自己的设问，不重复共用材料`);
+      } else {
+        assert.equal(child.material, undefined);
+      }
+    }
+  }
+  assert.deepEqual(items.filter((item) => item.kind === 'question').length, 149);
+  for (const [id, childIds] of expected) {
+    const item = materialById.get(id);
+    assert.ok(item, `缺少材料题 ${id}`);
+    assert.deepEqual(item.questionIds, childIds);
+    assert.equal(item.slots, childIds.length);
+    assert.ok(item.title && item.prompt.trim().length > 0);
+    assert.equal(item.order, byId.get(childIds[0]).order);
+  }
+  assert.equal(items.filter((item) => item.chapter === 'introduction').length, 71);
+  assert.equal(items.filter((item) => item.chapter === 'nbt-format').length, 1);
+  assert.equal(items.filter((item) => item.chapter === 'fonts').length, 2);
+  assert.deepEqual(migrated.filter((question) => question.material).length, 11);
 });
 
 test('已迁移题目均未启用数据随机，题干、解析与原书录入内容保持固定', () => {
@@ -224,8 +278,11 @@ test('迁移内容保留题干、选项、解析与参考答案的关键部分',
   const qNbt1 = byId.get('nbt-001');
   assert.equal(qNbt1.options[0].text, '5');
   assert.equal(qNbt1.options[0].correct, true);
-  assert.ok(qNbt1.prompt.includes('scores（list）'));
-  assert.ok(qNbt1.prompt.includes('execute store result score <score> run data get storage minecraft:game scores[2][1]'));
+  const qNbtMaterial = materialById.get('nbt-game-storage');
+  assert.ok(qNbtMaterial.prompt.includes('scores（list）'));
+  assert.ok(qNbtMaterial.prompt.includes('execute store result score <score> run data get storage minecraft:game scores[2][1]'));
+  assert.equal(qNbt1.prompt.trim(), '该命令存储的分数为');
+  assert.equal(qNbt1.material, 'nbt-game-storage');
   assert.ok(qNbt1.analysis.includes('第2个元素`[I;-67,5,-300,0]`'));
 
   const qNbt2 = byId.get('nbt-002');
@@ -402,7 +459,9 @@ test('迁移内容保留题干、选项、解析与参考答案的关键部分',
   const qFont1 = byId.get('font-001');
   assert.equal(qFont1.options[0].correct, true);
   assert.ok(qFont1.options[0].text.includes('"minecraft:special"'));
-  assert.ok(qFont1.prompt.includes('e000.hex'));
+  const qFontMaterial = materialById.get('font-unifont-glyph');
+  assert.ok(qFontMaterial.prompt.includes('e000.hex'));
+  assert.equal(qFont1.material, 'font-unifont-glyph');
   const qFont2 = byId.get('font-002');
   assert.equal(qFont2.options[3].correct, true);
   assert.equal(qFont2.options[3].text, '`8`');

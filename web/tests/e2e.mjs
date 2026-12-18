@@ -62,19 +62,18 @@ async function waitForSeedChange(page, previous) {
   }, previous);
 }
 
-function locateQuestion(id) {
+function locateItemForQuestion(id) {
   const question = bank.questions.find((item) => item.id === id);
   assert.ok(question, `找不到题目 ${id}`);
-  const questions = bank.questions.filter((item) => item.chapter === question.chapter);
-  return { index: questions.findIndex((item) => item.id === id), total: questions.length };
-}
-
-function questionIndex(id) {
-  return locateQuestion(id).index;
+  const chapterItems = bank.items.filter((item) => item.chapter === question.chapter);
+  const itemIndex = chapterItems.findIndex((item) => item.questionIds.includes(id));
+  assert.ok(itemIndex >= 0, `找不到包含 ${id} 的大题`);
+  return { item: chapterItems[itemIndex], index: itemIndex, total: chapterItems.length, subIndex: chapterItems[itemIndex].questionIds.indexOf(id) };
 }
 
 function expectedQuestion(questionId, seed) {
-  const question = chapterQuestions[questionIndex(questionId)];
+  const question = bank.questions.find((item) => item.id === questionId);
+  assert.ok(question, `找不到题目 ${questionId}`);
   return instantiateQuestion(question, { generators, seed });
 }
 
@@ -83,17 +82,17 @@ function plainOptionText(text) {
   return text.replace(/`/g, '');
 }
 
-async function optionTexts(page) {
-  return (await page.locator('.option .option-text').allInnerTexts()).map(compact);
+async function optionTexts(page, id) {
+  return (await page.locator(`form.question-form[data-question-id="${id}"] .option .option-text`).allInnerTexts()).map(compact);
 }
 
-async function clickOption(page, label) {
-  const input = page.locator(`.option input[name="choice"][value="${label}"]`);
+async function clickOption(page, id, label) {
+  const input = page.locator(`form.question-form[data-question-id="${id}"] .option input[name="choice"][value="${label}"]`);
   await input.locator('xpath=ancestor::label').click();
 }
 
-async function submit(page) {
-  await page.locator('#answer-form button[type="submit"]').click();
+async function submit(page, id) {
+  await page.locator(`form.question-form[data-question-id="${id}"] button[type="submit"]`).click();
 }
 
 async function readProgress(page) {
@@ -104,17 +103,19 @@ async function readProgress(page) {
 }
 
 async function waitForQuestion(page, id) {
-  const { index, total } = locateQuestion(id);
-  await page.waitForFunction(({ current, total }) => {
+  const { index, total } = locateItemForQuestion(id);
+  await page.waitForFunction(({ current, total, qid }) => {
     const line = document.querySelector('.toolbar-line');
     return Boolean(line)
       && line.textContent.replace(/\s+/g, ' ').includes(`第 ${current} / ${total} 题`)
-      && Boolean(document.querySelector('.question-card'));
-  }, { current: index + 1, total });
+      && Boolean(document.querySelector(`[data-question-id="${qid}"]`))
+      && Boolean(document.querySelector(`form.question-form[data-question-id="${qid}"]`));
+  }, { current: index + 1, total, qid: id });
 }
 
 async function goToQuestion(page, id) {
-  await page.locator(`[data-action="go-question"][data-index="${questionIndex(id)}"]`).click();
+  const { index } = locateItemForQuestion(id);
+  await page.locator(`.nav-pill[data-action="go-question"][data-index="${index}"]`).click();
   await waitForQuestion(page, id);
 }
 
@@ -191,27 +192,27 @@ async function run() {
     check((await page.locator('.option').count()) === 4, '第 1 题应有 4 个选项');
 
     let expected = expectedQuestion('intro-001', seed);
-    assert.deepEqual(await optionTexts(page), expected.options.map((option) => plainOptionText(option.text)));
+    assert.deepEqual(await optionTexts(page, 'intro-001'), expected.options.map((option) => plainOptionText(option.text)));
     let correctLabels = expected.options.filter((option) => option.correct).map((option) => option.label);
     let wrongLabels = expected.options.filter((option) => !option.correct).map((option) => option.label);
     check(correctLabels.length === 1 && wrongLabels.length === 3, '第 1 题应有 1 个正确选项');
     await page.screenshot({ path: path.join(artifactsDir, 'e2e-practice-single.png'), fullPage: true });
 
     // 3. 空提交、错误提交、即时判分、固定选项重做与正确提交
-    await submit(page);
-    await page.locator('#form-error').waitFor({ state: 'visible' });
-    check((await bodyText(page, '#form-error')) === '请先选择一个选项。', '空提交应提示选择选项');
+    await submit(page, 'intro-001');
+    await page.locator('#form-error-intro-001').waitFor({ state: 'visible' });
+    check((await bodyText(page, '#form-error-intro-001')) === '请先选择一个选项。', '空提交应提示选择选项');
     check((await readProgress(page)) === null, '空提交不应写入进度');
-    await clickOption(page, wrongLabels[0]);
-    await submit(page);
-    await page.locator('#answer-feedback').waitFor();
-    check((await bodyText(page, '#answer-feedback')).startsWith('回答错误'), '错误选项应判为回答错误');
+    await clickOption(page, 'intro-001', wrongLabels[0]);
+    await submit(page, 'intro-001');
+    await page.locator('#answer-feedback-intro-001').waitFor();
+    check((await bodyText(page, '#answer-feedback-intro-001')).startsWith('回答错误'), '错误选项应判为回答错误');
     check((await page.locator('.option.is-correct').count()) === 1, '提交后应高亮 1 个正确选项');
     check((await page.locator('.option.is-wrong').count()) === 1, '提交后应标记选中的错误选项');
     check((await page.locator('.option input[name="choice"]').first().isDisabled()), '判分后选项应禁用');
     check((await bodyText(page, '.option.is-correct')).includes(plainOptionText(expected.options.find((option) => option.correct).text)), '正确选项的标签和文本应与当前种子一致');
     check((await bodyText(page, '.toolbar-line')).includes('已答 1 · 答对 0'), '错误作答后的进度应更新');
-    await page.locator('#review-panel').waitFor();
+    await page.locator('#review-panel-intro-001').waitFor();
     await page.screenshot({ path: path.join(artifactsDir, 'e2e-practice-feedback.png'), fullPage: true });
     let stored = await readProgress(page);
     assert.equal(stored.version, 1);
@@ -228,13 +229,13 @@ async function run() {
     check((await page.locator('.option.is-graded').count()) === 0, '重做后应恢复为未判分样式');
     check(!(await page.locator('.option input[name="choice"]').first().isDisabled()), '重做后选项应重新可选');
     expected = expectedQuestion('intro-001', seed);
-    assert.deepEqual(await optionTexts(page), expected.options.map((option) => plainOptionText(option.text)));
+    assert.deepEqual(await optionTexts(page, 'intro-001'), expected.options.map((option) => plainOptionText(option.text)));
     check((await page.locator('.question-card .meta-flag').count()) === 0, '换种子不应给固定顺序题加上选项随机标记');
     correctLabels = expected.options.filter((option) => option.correct).map((option) => option.label);
-    await clickOption(page, correctLabels[0]);
-    await submit(page);
-    await page.locator('#answer-feedback').waitFor();
-    check((await bodyText(page, '#answer-feedback')).startsWith('回答正确'), '正确选项应判为回答正确');
+    await clickOption(page, 'intro-001', correctLabels[0]);
+    await submit(page, 'intro-001');
+    await page.locator('#answer-feedback-intro-001').waitFor();
+    check((await bodyText(page, '#answer-feedback-intro-001')).startsWith('回答正确'), '正确选项应判为回答正确');
     check((await bodyText(page, '.toolbar-line')).includes('已答 1 · 答对 1'), '正确作答后的进度应更新');
     stored = await readProgress(page);
     assert.equal(stored.chapters[chapterId].questions[0].status, 'correct');
@@ -243,8 +244,8 @@ async function run() {
     // 4. 刷新后仍能恢复作答和解析
     await page.reload();
     await waitForQuestion(page, 'intro-001');
-    await page.locator('#answer-feedback').waitFor();
-    check((await bodyText(page, '#answer-feedback')).startsWith('回答正确'), '刷新后应恢复已判分状态');
+    await page.locator('#answer-feedback-intro-001').waitFor();
+    check((await bodyText(page, '#answer-feedback-intro-001')).startsWith('回答正确'), '刷新后应恢复已判分状态');
     check((await page.locator('.option.is-graded').count()) === 4, '刷新后应恢复已判分的选项');
     check((await currentSeed(page)) === seed, '刷新后地址中的种子应保留');
     console.log('✓ 固定顺序单选：空提交、判分、重做、刷新恢复均正常');
@@ -264,7 +265,7 @@ async function run() {
     check((await page.locator('.question-card .meta-flag').allInnerTexts()).map(compact).includes('数据随机') === false, '当前迁移题目不应标记数据随机');
     seed = await currentSeed(page);
     expected = expectedQuestion('intro-002', seed);
-    const firstOrder = await optionTexts(page);
+    const firstOrder = await optionTexts(page, 'intro-002');
     assert.deepEqual(firstOrder, expected.options.map((option) => plainOptionText(option.text)));
 
     let changedOrder = firstOrder;
@@ -274,36 +275,36 @@ async function run() {
       await waitForSeedChange(page, shuffleOldSeed);
       seed = await currentSeed(page);
       expected = expectedQuestion('intro-002', seed);
-      const nextOrder = await optionTexts(page);
+      const nextOrder = await optionTexts(page, 'intro-002');
       assert.deepEqual(nextOrder, expected.options.map((option) => plainOptionText(option.text)), '换种子后选项顺序应与当前种子一致');
       changedOrder = nextOrder;
     }
     check(changedOrder.join('|') !== firstOrder.join('|'), '连续换种子后选项顺序应发生变化');
     expected = expectedQuestion('intro-002', seed);
     correctLabels = expected.options.filter((option) => option.correct).map((option) => option.label);
-    await clickOption(page, correctLabels[0]);
-    await submit(page);
-    await page.locator('#answer-feedback').waitFor();
-    check((await bodyText(page, '#answer-feedback')).startsWith('回答正确'), '选项重排后按新标签提交应判为正确');
+    await clickOption(page, 'intro-002', correctLabels[0]);
+    await submit(page, 'intro-002');
+    await page.locator('#answer-feedback-intro-002').waitFor();
+    check((await bodyText(page, '#answer-feedback-intro-002')).startsWith('回答正确'), '选项重排后按新标签提交应判为正确');
     check((await bodyText(page, '.toolbar-line')).includes('已答 2 · 答对 2'), '第 2 题答对后的进度应为已答 2、答对 2');
     console.log('✓ 选项随机：重排与期望一致，重排后按新标签判分正确');
 
     // 6. 简答题：不计分、保存答案与参考答案、可更新
     await goToQuestion(page, 'intro-062');
     check((await page.locator('.question-card .type-badge').innerText()).trim() === '简答题', '第 62 题应为简答题');
-    await submit(page);
-    await page.locator('#form-error').waitFor({ state: 'visible' });
-    check((await bodyText(page, '#form-error')) === '请先写下你的答案，再保存。', '简答空提交应提示填写答案');
-    await page.locator('#essay-answer').fill('1. 进度文件夹；2. 纹理文件夹。');
-    await submit(page);
-    await page.locator('#reference-panel').waitFor();
-    check((await bodyText(page, '#answer-feedback')).includes('本题不计分'), '简答题反馈应明确不计分');
-    check((await bodyText(page, '#reference-panel')).includes('obtain_armor.json') && (await bodyText(page, '#reference-panel')).includes('minerable.json'), '简答题应显示参考答案和解析');
-    check((await page.locator('#essay-answer').inputValue()) === '1. 进度文件夹；2. 纹理文件夹。', '保存后应保留作答文本');
-    await page.locator('#essay-answer').fill('1. 进度文件夹；2. 纹理文件夹。补充：以上均为相对路径示例。');
-    await page.locator('#answer-form button[type="submit"]').click();
-    await page.locator('#answer-feedback').waitFor();
-    check((await page.locator('#essay-answer').inputValue()) === '1. 进度文件夹；2. 纹理文件夹。补充：以上均为相对路径示例。', '简答题应可修改并更新答案');
+    await submit(page, 'intro-062');
+    await page.locator('#form-error-intro-062').waitFor({ state: 'visible' });
+    check((await bodyText(page, '#form-error-intro-062')) === '请先写下你的答案，再保存。', '简答空提交应提示填写答案');
+    await page.locator('#essay-answer-intro-062').fill('1. 进度文件夹；2. 纹理文件夹。');
+    await submit(page, 'intro-062');
+    await page.locator('#reference-panel-intro-062').waitFor();
+    check((await bodyText(page, '#answer-feedback-intro-062')).includes('本题不计分'), '简答题反馈应明确不计分');
+    check((await bodyText(page, '#reference-panel-intro-062')).includes('obtain_armor.json') && (await bodyText(page, '#reference-panel-intro-062')).includes('minerable.json'), '简答题应显示参考答案和解析');
+    check((await page.locator('#essay-answer-intro-062').inputValue()) === '1. 进度文件夹；2. 纹理文件夹。', '保存后应保留作答文本');
+    await page.locator('#essay-answer-intro-062').fill('1. 进度文件夹；2. 纹理文件夹。补充：以上均为相对路径示例。');
+    await submit(page, 'intro-062');
+    await page.locator('#answer-feedback-intro-062').waitFor();
+    check((await page.locator('#essay-answer-intro-062').inputValue()) === '1. 进度文件夹；2. 纹理文件夹。补充：以上均为相对路径示例。', '简答题应可修改并更新答案');
     check((await bodyText(page, '.toolbar-line')).includes('已答 3 · 答对 2'), '简答题应计入已答但不计入答对');
     await page.screenshot({ path: path.join(artifactsDir, 'e2e-practice-essay.png'), fullPage: true });
     console.log('✓ 简答：空提交拦截、保存、参考答案展示、不计分与修改更新正常');
@@ -332,7 +333,9 @@ async function run() {
     check(compact(await bodyText(page, '.toolbar-line')).includes('第1/31题'), '坐标章节应显示 31 题');
     await page.goto(`${baseUrl}#/practice/nbt-format`);
     await waitForQuestion(page, 'nbt-001');
-    check(compact(await bodyText(page, '.toolbar-line')).includes('第1/2题'), 'NBT格式章节应显示 2 题');
+    check(compact(await bodyText(page, '.toolbar-line')).includes('第1/1题'), 'NBT格式的 2 道小题应合并为 1 道材料题');
+    check((await page.locator('.material-card .material-question').count()) === 2, 'NBT 两道小题应在同一材料页中');
+    check((await page.locator('[data-question-id="nbt-001"]').count()) === 1 && (await page.locator('[data-question-id="nbt-002"]').count()) === 1, 'NBT 两个小题都应出现在同页');
     await page.goto(`${baseUrl}#/practice/world-save-format`);
     await waitForQuestion(page, 'world-001');
     check(compact(await bodyText(page, '.toolbar-line')).includes('第1/11题'), '存档格式章节应显示 11 题');
@@ -350,7 +353,9 @@ async function run() {
     check(compact(await bodyText(page, '.toolbar-line')).includes('第1/5题'), '模型章节应显示 5 题');
     await page.goto(`${baseUrl}#/practice/fonts`);
     await waitForQuestion(page, 'font-001');
-    check(compact(await bodyText(page, '.toolbar-line')).includes('第1/4题'), '字体章节应显示 4 题');
+    check(compact(await bodyText(page, '.toolbar-line')).includes('第1/2题'), '字体章节的 4 道小题应合并为 2 道大题');
+    check((await page.locator('.material-card .material-question').count()) === 3, '字体材料页应同时显示 3 道小题');
+    check((await page.locator('[data-question-id="font-004"]').count()) === 0, '字体材料页不应把独立的第 4 题混入材料');
     await page.goto(`${baseUrl}#/practice/sounds`);
     await waitForQuestion(page, 'sound-001');
     check(compact(await bodyText(page, '.toolbar-line')).includes('第1/2题'), '声音章节应显示 2 题');
@@ -375,6 +380,74 @@ async function run() {
     await page.goto(`${baseUrl}#/practice/world-generation`);
     await waitForQuestion(page, 'worldgen-001');
     check(compact(await bodyText(page, '.toolbar-line')).includes('第1/4题'), '自定义世界生成章节应显示 4 题');
+
+    // 材料题：一组共用材料的小题在同一页作答；题号/槽位/状态与单题重做分别处理
+    await page.goto(`${baseUrl}#/practice/introduction`);
+    await waitForQuestion(page, 'intro-043');
+    let materialLine = compact(await bodyText(page, '.toolbar-line'));
+    check(materialLine.includes('第43/71题') && materialLine.includes('本题占2个槽位'), '材料题应按大题导航并标明占用的槽位');
+    check((await page.locator('.material-card').count()) === 1, '共用材料的题目块应只占一个顶层卡片');
+    check((await page.locator('.material-card .material-question').count()) === 2, '两道小题应同时显示在同一道材料题内');
+    check((await bodyText(page, '.material-card .type-hint')).includes('共2道小题') && (await bodyText(page, '.material-card .type-hint')).includes('占2个槽位'), '材料题应显示小题数与槽位数');
+    check((await page.locator('#answer-feedback-intro-044').count()) === 0, '未作答的第二小题不应提前显示反馈');
+    const materialItem = locateItemForQuestion('intro-043');
+    assert.equal(materialItem.index, 42);
+    assert.equal(materialItem.total, 71);
+    const materialNav = page.locator(`.nav-pill[data-action="go-question"][data-index="${materialItem.index}"]`);
+    check((await materialNav.getAttribute('aria-label')).includes('材料题，占 2 个槽位'), '导航按钮应说明材料题占用的槽位');
+    check((await materialNav.locator('.nav-slots').innerText()).trim() === '2', '导航按钮应显示槽位徽标 2');
+    let materialSeed = await currentSeed(page);
+    for (const [step, qid] of ['intro-043', 'intro-044'].entries()) {
+      const exp = expectedQuestion(qid, materialSeed);
+      const labels = exp.options.filter((option) => option.correct).map((option) => option.label);
+      check(labels.length === 1, `${qid} 应有 1 个正确项`);
+      await clickOption(page, qid, labels[0]);
+      await submit(page, qid);
+      await page.locator(`#answer-feedback-${qid}`).waitFor();
+      check((await bodyText(page, `#answer-feedback-${qid}`)).startsWith('回答正确'), `${qid} 应可独立判分`);
+      materialLine = compact(await bodyText(page, '.toolbar-line'));
+      check(materialLine.includes(`已答${step + 1}·答对${step + 1}`), `${qid} 作答后槽位进度应累计`);
+      if (step === 0) {
+        check((await page.locator('#answer-feedback-intro-044').count()) === 0, '答完第一小题不应自动判第二小题');
+        check(!(await page.locator('form.question-form[data-question-id="intro-044"] input[name="choice"]').first().isDisabled()), '第二小题应保持可作答');
+      }
+    }
+    materialLine = compact(await bodyText(page, '.toolbar-line'));
+    check(materialLine.includes('已答2·答对2') && materialLine.includes('本章共74个槽位'), '材料题全部答完后应按小题累计槽位');
+    check((await materialNav.getAttribute('class')).includes('is-correct') && (await materialNav.getAttribute('aria-label')).includes('已完成'), '材料题导航应显示整组已完成');
+    check((await page.locator('.material-card .option.is-graded').count()) === 8, '两道小题的 8 个选项应全部呈现已判分状态');
+
+    await page.reload();
+    await waitForQuestion(page, 'intro-001');
+    await goToQuestion(page, 'intro-043');
+    check((await page.locator('#answer-feedback-intro-043').count()) === 1 && (await page.locator('#answer-feedback-intro-044').count()) === 1, '刷新应恢复同页两道小题的作答状态');
+
+    await goToQuestion(page, 'intro-057');
+    check((await page.locator('.material-card .material-question').count()) === 2, '另一组材料题应同页显示两道小题');
+    materialSeed = await currentSeed(page);
+    const partialExpected = expectedQuestion('intro-057', materialSeed);
+    const partialLabel = partialExpected.options.find((option) => option.correct).label;
+    await clickOption(page, 'intro-057', partialLabel);
+    await submit(page, 'intro-057');
+    await page.locator('#answer-feedback-intro-057').waitFor();
+    check((await page.locator('#answer-feedback-intro-058').count()) === 0, '只答一小题时另一小题应仍未作答');
+    const partialItem = locateItemForQuestion('intro-057');
+    const partialNav = page.locator(`.nav-pill[data-action="go-question"][data-index="${partialItem.index}"]`);
+    check((await partialNav.getAttribute('class')).includes('is-partial') && (await partialNav.getAttribute('aria-label')).includes('已答 1 / 2'), '只答一小题后导航应显示部分完成');
+    stored = await readProgress(page);
+    assert.deepEqual(stored.chapters.introduction.questions.map((record) => record.id).sort(), ['intro-043', 'intro-044', 'intro-057']);
+    await partialNav.click();
+    await waitForQuestion(page, 'intro-057');
+    const beforeRetrySeed = await currentSeed(page);
+    await page.locator('[data-question-id="intro-057"] [data-action="retry"]').click();
+    await waitForSeedChange(page, beforeRetrySeed);
+    await waitForQuestion(page, 'intro-057');
+    check((await page.locator('#answer-feedback-intro-057').count()) === 0 && (await page.locator('#answer-feedback-intro-058').count()) === 0, '重做一小题不应影响其他大题或其他小题');
+    check((await partialNav.getAttribute('class')).includes('is-partial') === false, '清除唯一已答小题后导航不应再显示部分完成');
+    stored = await readProgress(page);
+    assert.deepEqual(stored.chapters.introduction.questions.map((record) => record.id).sort(), ['intro-043', 'intro-044']);
+    console.log('✓ 材料题：共用材料同页展示、槽位统计、分小题判分、部分完成状态与单小题重做正常');
+
     await page.goto(`${baseUrl}#/does-not-exist`);
     await page.locator('.center-card').waitFor();
     check((await bodyText(page, '.center-card')).includes('这个页面不存在'), '未知路由应显示 404 状态');
