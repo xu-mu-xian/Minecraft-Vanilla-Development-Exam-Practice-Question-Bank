@@ -49,7 +49,7 @@ npm run preview
 
 1. 推送到 `main` 分支，修改 `web/**` 或工作流文件会自动触发构建；也可以在 Actions 页面手动运行。
 2. 工作流在 `web/` 里执行 `npm ci`、`npm run check`，再把 `web/dist` 上传并部署到 GitHub Pages。
-3. 首次使用 Pages 时，在仓库 **Settings → Pages → Build and deployment** 把 **Source** 设为 **GitHub Actions**。工作流也配置了自动启用 Pages；如果仓库或组织策略不允许自动启用，仍可按上述步骤手动设置一次。
+3. 首次使用 Pages 时，由仓库管理员在 **Settings → Pages → Build and deployment** 把 **Source** 设为 **GitHub Actions**。工作流使用的 `GITHUB_TOKEN` 无权首次启用 Pages，因此不要通过 `actions/configure-pages` 的 `enablement: true` 自动启用；启用一次后，后续推送即可由工作流自动构建和部署。
 4. 部署完成后，Actions 的部署任务或仓库 Pages 设置里会给出访问地址，通常是 `https://<用户名>.github.io/<仓库名>/`。
 
 站点使用相对资源路径和 hash 路由，因此部署在项目子路径下不需要额外配置 `base`。所有站点文件都由 `web/` 构建产生，不需要提交 `dist/`。
