@@ -42,8 +42,6 @@ jobs:
 
       - name: 配置 GitHub Pages
         uses: actions/configure-pages@v5
-        with:
-          enablement: true
 
       - name: 上传静态站点产物
         uses: actions/upload-pages-artifact@v3
