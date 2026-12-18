@@ -1,0 +1,12 @@
+{
+  "python-envs.defaultEnvManager": "ms-python.python:system",
+  "sqltools.connections": [
+    {
+      "previewLimit": 50,
+      "driver": "SQLite",
+      "name": "bank",
+      "database": "./bank.db"
+    }
+  ],
+  "sqltools.useNodeRuntime": true
+}

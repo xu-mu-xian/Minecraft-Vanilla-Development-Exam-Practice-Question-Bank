@@ -1,0 +1,10 @@
+# Local tooling for the static practice site
+web/node_modules/
+web/.npm-cache/
+web/.generated/
+web/dist/
+web/test-results/
+
+# OS / editor
+.DS_Store
+Thumbs.db

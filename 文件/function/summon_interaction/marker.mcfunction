@@ -1,0 +1,1 @@
+execute summon marker at @s run function test:summon

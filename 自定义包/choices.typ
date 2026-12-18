@@ -38,15 +38,19 @@
           columns: (1fr,) * final-cols,
           row-gutter: row-gutter,
           column-gutter: column-gutter,
-          
+          align: horizon,
+
           ..items-list.map(item => {
             let (lbl, content) = item
-            
+
             grid(
               columns: (auto, 1fr),
-              column-gutter: 0.4em, 
+              column-gutter: 0.4em,
               lbl,
-              block(width: 100%, par(content))
+              block(
+                width: 100%,
+                par(content),
+              ),
             )
           })
         )

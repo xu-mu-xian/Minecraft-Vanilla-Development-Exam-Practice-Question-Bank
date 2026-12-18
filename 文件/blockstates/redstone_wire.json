@@ -1,0 +1,6 @@
+{
+  "OR": [
+    { "AND": [ { "power": "0|1", "north": "!none" }, { "power": "!14|15", "west": "side" } ] },
+    { "east": "side" }
+  ]
+}

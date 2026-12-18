@@ -1,0 +1,18 @@
+---- Minecraft Crash Report ----
+// Daisy, daisy...
+
+Time: 2024-02-08 21:59:18
+Description: Ticking entity
+
+java.lang.IllegalStateException: Missing key in ResourceKey[minecraft:root / minecraft:damage_type]: ResourceKey[minecraft:damage_type / minecraft:wind_charge]
+......
+-- Entity being ticked --
+Details:
+	Entity Type: minecraft:wind_charge (ckc)
+	Entity ID: 113
+	Entity Name: 风弹
+	Entity's Exact location: -0.68, 2.06, -2.25
+	Entity's Block location: World: (-1,2,-3), Section: (at 15,2,13 in -1,0,-1; chunk contains blocks -16,-64,-16 to -1,319,-1), Region: (-1,-1; contains chunks -32,-32 to -1,-1, blocks -512,-64,-512 to -1,319,-1)
+	Entity's Momentum: 0.70, -0.16, -1.32
+	Entity's Passengers: []
+	Entity's Vehicle: null

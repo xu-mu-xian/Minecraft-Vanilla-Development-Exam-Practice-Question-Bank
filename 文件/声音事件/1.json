@@ -1,0 +1,7 @@
+{
+  "custom:title.main":{
+    "category":"record",
+    "sounds":["minecraft:music/title"],
+    "subtitle":"music.title.main"
+  }
+}

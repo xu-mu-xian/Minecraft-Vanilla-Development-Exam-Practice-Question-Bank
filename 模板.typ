@@ -73,6 +73,7 @@
               ),
               size: 0.85em
             )
+            set smartquote(enabled: false)
             body
           }
         ),
@@ -87,7 +88,7 @@
               size: 0.85em,
               weight: "bold"
             )
-            context counter(figure.where(kind: "codebox")).display()
+            context[#counter(heading).get().at(0).#counter(figure.where(kind: "codebox")).display()]
           }
         )
       )
@@ -115,18 +116,9 @@
 }
 
 // 表格
-#let tab_numbering(n, ..desc) = {
-  context if appendix-part.get() {
-    numbering("I", counter(heading).get().at(0)) + "." + str(n)
-  } else {
-    str(counter(heading).get().at(0)) + "." + str(n)
-  }
-}
-#let xubiao = state("xubiao", false)
 #let general-table(
   caption: [表格标题],
   columns: auto,
-  colspan: 1,
   even_color: none,
   gutter: 0.2em,
   header: (),
@@ -138,8 +130,9 @@
 ) = {
   figure(
     caption: caption,
-    numbering: tab_numbering,
+    numbering: none,
     kind: table,
+    supplement: none,
     context {
       let header_color_ = {
         if header_color == none { theme.get().lighten(20%) }
@@ -157,32 +150,14 @@
         align: center + horizon,
         columns: columns,
         fill: (x, y) => {
-          if y == 0 { rgb("#ffffff00") }
-          else if y == 1 { header_color_ }
-          else if calc.rem(y, 2) == 1 { even_color_ }
-          else { odd_color_ }
+          if y == 0 { header_color_ }
+          else if calc.rem(y, 2) == 1 { odd_color_ }
+          else { even_color_ }
         },
         gutter: gutter,
         row-gutter: row-gutter,
         stroke: none,
         table.header(
-          table.cell(
-            colspan: colspan,
-            {
-              context if xubiao.get() {
-                align(right)[
-                  #set text(
-                    font: "Source Han Sans SC",
-                    weight: "bold"
-                  )
-                  （续表）
-                ]
-              } else {
-                v(-0.9em)
-                xubiao.update(true)
-              }
-            }
-          ),
           ..header
         ),
         ..content
@@ -191,7 +166,7 @@
   )
 }
 #let split-table(
-  caption: [分栏表格标题],
+  caption: [],
   label: none,
   original-cols: 3,
   gutter-width: 0.5em,
@@ -222,14 +197,14 @@
   general-table(
     caption: caption,
     columns: total-cols,
-    colspan: col-count * 2, 
+    // colspan: col-count * 2, 
     header: header + header,
     gutter: gutters,
     ..combined-content
   )
 }
 #let triple-split-table(
-  caption: [三栏表格标题],
+  caption: [],
   original-cols: 2,
   gutter-width: 0.5em,
   seperator: (),
@@ -272,6 +247,16 @@
     ..combined-content
   )
 }
+
+// 图片
+#let question_figure(question: "", ..images) = [
+  #figure(
+    caption: [第#question 题图],
+    numbering: none,
+    supplement: "",
+    ..images
+  )
+]
 
 // 子图片
 #let sub-figure(align: center, caption: [子图片], columns: 2, gutter: 2em, label: none, rows: auto, ..images) = [
@@ -487,7 +472,7 @@
 )
 
 // 文本组件
-#let text_component(background: none, baseline: 0%, content, font: ("Minecraft", "Unifont"), shadow-offset: (0.1em, 0.1em), shadow-color: rgb("3F3F3F")) = [
+#let text_component(background: none, baseline: auto, content, font: ("Minecraft", "Unifont"), shadow-offset: (0.1em, 0.1em), shadow-color: rgb("3F3F3F")) = [
   #context {
     let theme = theme.get()
     let default_background = if background == none { theme.lighten(70%) } else { background }
@@ -554,7 +539,9 @@
   }
   show emph: it => {
     set text(
-      fill: theme.get()
+      font: ("Roboto", "Source Han Sans SC"),
+      fill: theme.get(),
+      weight: "bold"
     )
     it
   }
@@ -685,28 +672,20 @@
   show figure.caption: it => {
     if repr(it.body) == "[]" {
       it.supplement
-      it.counter.display(it.numbering)
+      // it.counter.display(it.numbering)
     } else {
       it
     }
   }
   // 图片
-  show figure: set block(above: 1.5em, breakable: true)
-  set figure(numbering: n => {
-    context if appendix-part.get() {
-      numbering("I", counter(heading).get().at(0)) + "." + str(n)
-    } else {
-      str(counter(heading).get().at(0)) + "." + str(n)
-    }
-  })
+  show figure: set block(above: 1.5em, breakable: false)
   // 表格
-  show table: it => xubiao.update(false) + it
   show figure.where(kind: table): set figure(gap: 0.3em)
   show figure.where(kind: table): set figure.caption(position: top)
   show figure.caption: set text(font: ("TeX Gyre Termes", "Source Han Sans SC",), size: 0.85em, weight: "bold")
   show figure.caption: set block(sticky: true)
   show table.cell: it => {
-    if it.y == 1 {
+    if it.y == 0 {
       set text(
         fill: white,
         font: ("TeX Gyre Termes", "Source Han Sans SC"),

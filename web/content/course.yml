@@ -1,0 +1,12 @@
+title: MCVD 练习站
+description: Minecraft 原版开发题库的纯静态练习框架
+chapters:
+  - id: sample-foundations
+    title: 起步：数据包、命令与坐标
+    description: 用几道小例子走通数据包元数据、命令刻和坐标表示，顺便检验练习站的随机与判分流程。
+  - id: datapack-and-resourcepack
+    title: 数据包与资源包
+    description: 整理数据包和资源包的目录结构、加载方式与常见文件。（章节占位，题目待迁移。）
+  - id: commands-and-selectors
+    title: 命令与选择器
+    description: 梳理命令语法、选择器、坐标与执行上下文。（章节占位，题目待迁移。）
