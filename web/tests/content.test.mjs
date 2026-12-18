@@ -9,22 +9,25 @@ import { generators } from '../.generated/generators.js';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const bank = JSON.parse(await readFile(path.join(root, 'dist', 'data', 'bank.json'), 'utf8'));
 const intro = bank.questions.filter((question) => question.chapter === 'introduction');
-const byId = new Map(intro.map((question) => [question.id, question]));
-const single = intro.filter((question) => question.type === 'single');
-const essay = intro.filter((question) => question.type === 'essay');
+const coordinates = bank.questions.filter((question) => question.chapter === 'coordinates');
+const migrated = [...intro, ...coordinates];
+const byId = new Map(migrated.map((question) => [question.id, question]));
+const single = migrated.filter((question) => question.type === 'single');
+const essay = migrated.filter((question) => question.type === 'essay');
 
 // 这些题目的选项顺序参与题意，或在解析中被按 A/B/C/D 引用，因此关闭选项随机。
 const FIXED_ORDER_IDS = [
   'intro-001', 'intro-016', 'intro-023', 'intro-030', 'intro-039', 'intro-041', 'intro-045',
   'intro-046', 'intro-047', 'intro-053', 'intro-054', 'intro-055', 'intro-060',
+  'coord-006', 'coord-010', 'coord-015', 'coord-017', 'coord-026',
 ];
 
-test('按原书划分出 19 个章节，绪论已迁移 74 题', () => {
+test('按原书划分出 19 个章节，已完成绪论与坐标两章共 105 题的迁移', () => {
   assert.equal(bank.schemaVersion, 1);
   assert.deepEqual(bank.stats, {
     chapters: 19,
-    questions: 74,
-    byType: { single: 61, multiple: 0, true_false: 0, essay: 13 },
+    questions: 105,
+    byType: { single: 88, multiple: 0, true_false: 0, essay: 17 },
   });
   assert.deepEqual(bank.course.chapters.map((chapter) => chapter.id), [
     'introduction', 'coordinates', 'uuid-and-selectors', 'nbt-format',
@@ -33,15 +36,18 @@ test('按原书划分出 19 个章节，绪论已迁移 74 题', () => {
     'recipes', 'enchantments', 'misc-content-formats', 'world-generation',
   ]);
   assert.equal(bank.course.chapters[0].title, '绪论');
+  assert.equal(bank.course.chapters[1].title, '坐标');
   assert.equal(intro.length, 74);
   assert.deepEqual(intro.map((question) => question.id), Array.from({ length: 74 }, (_, index) => `intro-${String(index + 1).padStart(3, '0')}`));
-  assert.ok(bank.questions.every((question) => question.chapter === 'introduction'));
+  assert.equal(coordinates.length, 31);
+  assert.deepEqual(coordinates.map((question) => question.id), Array.from({ length: 31 }, (_, index) => `coord-${String(index + 1).padStart(3, '0')}`));
+  assert.ok(bank.questions.every((question) => ['introduction', 'coordinates'].includes(question.chapter)));
   assert.deepEqual(Object.keys(bank.stats.byType), ['single', 'multiple', 'true_false', 'essay']);
-  assert.deepEqual({ single: single.length, essay: essay.length, other: intro.length - single.length - essay.length }, { single: 61, essay: 13, other: 0 });
+  assert.deepEqual({ single: single.length, essay: essay.length, other: migrated.length - single.length - essay.length }, { single: 88, essay: 17, other: 0 });
 });
 
-test('绪论题目均未启用数据随机，题干、解析与原书录入内容保持固定', () => {
-  for (const question of intro) {
+test('已迁移题目均未启用数据随机，题干、解析与原书录入内容保持固定', () => {
+  for (const question of migrated) {
     assert.equal(question.generator, null, `${question.id} 不应绑定数据生成器`);
     assert.match(question.revision, /^[0-9a-f]{8}$/);
     assert.ok(question.prompt.trim().length > 0, `${question.id} 的题干不应为空`);
@@ -74,16 +80,18 @@ test('只有顺序有语义的题目固定选项，其余静态单选题随种�
     const expected = !FIXED_ORDER_IDS.includes(question.id);
     assert.equal(question.shuffleOptions, expected, `${question.id} 的选项随机设置不符合预期`);
   }
-  assert.equal(single.filter((question) => question.shuffleOptions).length, 48);
+  assert.equal(single.filter((question) => question.shuffleOptions).length, 70);
 
-  const fixed = byId.get('intro-001');
-  const fixedExpected = fixed.options.map((option) => option.text);
-  for (const seed of ['order-a', 'order-b', 'order-c']) {
-    const instance = instantiateQuestion(fixed, { generators, seed });
-    assert.deepEqual(instance.options.map((option) => option.text), fixedExpected);
+  for (const id of ['intro-001', 'coord-006', 'coord-010', 'coord-015', 'coord-017', 'coord-026']) {
+    const fixed = byId.get(id);
+    const fixedExpected = fixed.options.map((option) => option.text);
+    for (const seed of ['order-a', 'order-b', 'order-c']) {
+      const instance = instantiateQuestion(fixed, { generators, seed });
+      assert.deepEqual(instance.options.map((option) => option.text), fixedExpected, `${id} 不应重排选项`);
+    }
   }
 
-  for (const id of ['intro-002', 'intro-019', 'intro-042', 'intro-061']) {
+  for (const id of ['intro-002', 'intro-019', 'intro-042', 'intro-061', 'coord-002', 'coord-019', 'coord-022']) {
     const question = byId.get(id);
     const expectedOrder = instantiateQuestion(question, { generators, seed: 'order-a' }).options.map((option) => option.text);
     const correct = question.options.find((option) => option.correct).text;
@@ -117,4 +125,37 @@ test('迁移内容保留题干、选项、解析与参考答案的关键部分',
   assert.ok(q65.reference.includes('279251') && q65.reference.includes('139625.5'));
   const q74 = byId.get('intro-074');
   assert.ok(q74.reference.includes('\\begin{cases}') && q74.reference.includes('\\min(\\max(|10 - x|,|-21 - z|)'));
+
+  const qCoord1 = byId.get('coord-001');
+  assert.equal(qCoord1.options[2].text, '`~3 ~-2 ~`');
+  assert.equal(qCoord1.options[2].correct, true);
+  assert.equal(byId.get('coord-006').options[2].correct, true);
+  assert.ok(byId.get('coord-015').options[2].text.includes('可以设置重生时的朝向'));
+  assert.equal(byId.get('coord-017').options[0].correct, true);
+  assert.equal(byId.get('coord-026').options[3].correct, true);
+
+  // 原答案册这两题给出的字母与解析结论并不一致；迁移严格按答案册字母录入并保留原解析，不擅自改答案。
+  const qCoord19 = byId.get('coord-019');
+  assert.equal(qCoord19.options[1].text, '`1`');
+  assert.equal(qCoord19.options[1].correct, true);
+  assert.ok(qCoord19.analysis.includes('故I说法错误'));
+  assert.ok(qCoord19.analysis.includes('故II说法正确'));
+  assert.ok(qCoord19.analysis.includes('III说法错误'));
+  const qCoord22 = byId.get('coord-022');
+  assert.equal(qCoord22.options[0].text, '[55；$-69$]');
+  assert.equal(qCoord22.options[0].correct, true);
+  assert.ok(qCoord22.analysis.includes('此结果会被强制修正为 $-90$'));
+
+  const qCoord28 = byId.get('coord-028');
+  assert.ok(qCoord28.reference.includes('not_red_concrete.json'));
+  assert.ok(qCoord28.reference.includes('fill 0 0 0 31 0 31 air replace #pixel_party:not_red_concrete'));
+  const qCoord29 = byId.get('coord-029');
+  assert.equal(qCoord29.reference.split('\n').filter((line) => line.startsWith('fill ')).length, 13);
+  assert.ok(qCoord29.reference.includes('fill ~15 ~1 ~15 ~15 ~18 ~15 sea_lantern'));
+  const qCoord30 = byId.get('coord-030');
+  assert.ok(qCoord30.reference.includes('execute summon marker at @s run function test:summon'));
+  assert.ok(qCoord30.reference.includes('rotate @s ~30 ~'));
+  const qCoord31 = byId.get('coord-031');
+  assert.ok(qCoord31.reference.includes('clone ~ ~ ~ ~20 ~6 ~54 ~88 ~ ~'));
+  assert.ok(qCoord31.reference.includes('648 < 65536'));
 });
