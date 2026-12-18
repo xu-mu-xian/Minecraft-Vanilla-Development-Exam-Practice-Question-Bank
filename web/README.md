@@ -2,7 +2,7 @@
 
 Minecraft 原版开发题库的公开 Markdown 源文件与纯静态练习站。
 
-当前是一个**可运行的框架**：只包含 5 道示例题，用来验证题型、判分、选项随机、数据随机和本地进度。原有 Typst 题库仍保留在仓库根目录，尚未批量迁移。
+当前已经按原《习题册》划分出 19 个章节，并完成**绪论**的迁移：共 74 题（61 道单选、13 道简答）。其余章节暂未录入题目，会继续分批迁移；原有 Typst 题库仍保留在仓库根目录。当前已录入的题目全部是静态题，**暂未启用数据随机**，选项随机仍按题意逐题控制。
 
 ## 已经具备的功能
 
@@ -14,7 +14,7 @@ Minecraft 原版开发题库的公开 Markdown 源文件与纯静态练习站。
 - 随机种子写在地址的 `#` 后面，可以复制链接复现同一组题；作答记录只保存在当前浏览器的 `localStorage`。
 - 已作答题保留作答时的种子和题面；「重做此题」只清除该题并生成新种子；首页显示每个章节的已答数 / 答对数和总进度。
 - 公开题库可以包含图片、代码块、表格和 KaTeX 数学公式；Markdown 中的原始 HTML 不执行。
-- 构建时校验题库；`npm run check` 构建后运行随机数、判分引擎、进度存储和样例内容测试。
+- 构建时校验题库；`npm run check` 构建后运行随机数、判分引擎、进度存储和迁移内容测试。
 
 答案本身也在公开的 Markdown 和构建产物里，所以这里没有防作弊能力，也不适合直接作为闭卷考试系统。没有账号、云同步或后台。
 
@@ -90,14 +90,14 @@ npm run preview
 
 ```yaml
 ---
-id: sample-pack-mcmeta
-chapter: sample-foundations
+id: intro-002
+chapter: introduction
 type: single
-title: pack.mcmeta 的作用
-order: 10
-tags: [数据包, 元数据]
+title: 下列命令中有语法错误的是
+order: 2
+tags: []
 shuffleOptions: true
-generator: loop-wait   # 仅在数据随机时填写
+# generator: my-generator   # 仅在数据随机时填写，当前迁移题库未使用
 ---
 ```
 
@@ -158,11 +158,11 @@ generator: loop-wait   # 仅在数据随机时填写
 
 ### 数据随机（生成器）
 
-让题目数据随机的文件放在 `web/content/generators/`，文件名就是生成器名（例如 `loop-wait.js` 对应 front matter 的 `generator: loop-wait`）。必须 `export default` 一个函数：
+当前迁移的绪论题没有绑定生成器。以下机制保留给以后需要数据随机的题目：让题目数据随机的文件放在 `web/content/generators/`，文件名就是生成器名（例如 `example-data.js` 对应 front matter 的 `generator: example-data`）。必须 `export default` 一个函数：
 
 ```js
-// content/generators/loop-wait.js
-export default function generateLoopWait(rng) {
+// content/generators/example-data.js
+export default function generateExampleData(rng) {
   const interval = rng.int(4, 20) * 5;
   const runs = rng.int(3, 9);
   const waits = runs - 1;
@@ -206,7 +206,7 @@ export default function generateLoopWait(rng) {
 - 生成器文件名只能是小写字母、数字和连字符。没被任何题目引用的生成器会收到一条构建提示（不阻止构建）。
 - 构建会针对每个生成器题用 3 个检查种子实例化；如果答案数量不合法、选项重复、出现未定义变量或生成器报错，构建失败并给出对应的 Markdown 文件。
 
-样例中的 `loop-wait` 同时随机等待间隔 `interval` 和输出次数 `runs`，答案 `interval * (runs - 1)` 和全部干扰项都随数据变化；不要在题干里把答案直接写死。
+上面的示例生成器同时随机等待间隔 `interval` 和输出次数 `runs`，答案 `interval * (runs - 1)` 和全部干扰项都随数据变化；不要在题干里把答案直接写死。
 
 ## 判分、种子与本地进度
 
@@ -215,7 +215,7 @@ export default function generateLoopWait(rng) {
 - 简答题保存后状态为 `ungraded`，计入「已答」，但不计入「答对」；参考答案只用于自评，没有自动语义评分。
 - 进度键为 `localStorage['mcvd-practice-progress-v1']`；首页的「清除本机进度」需要二次确认，清除后无法恢复。
 - 换浏览器、换设备、无痕窗口或清除站点数据后进度不会保留；当前没有账号或云同步，也没有导入/导出进度。
-- 首页进入章节或点击「直接做示例题」时，如果没有指定种子会生成新种子；`重做此题` 和 `换一组随机数据` 也会生成新种子。已作答的题继续展示作答时的种子版本，直到本题被重做。
+- 首页进入章节或点击「直接开始练习」时，如果没有指定种子会生成新种子；`重做此题` 和 `换一组随机数据` 也会生成新种子。已作答的题继续展示作答时的种子版本，直到本题被重做。
 
 ## 测试与验收
 
@@ -224,7 +224,7 @@ export default function generateLoopWait(rng) {
 1. 校验 `course.yml`、全部题目 Markdown、生成器引用与选项规则；
 2. 用测试种子实例化每道题，检查生成器不报错；
 3. 用 Rollup 打包前端到 `dist/`，复制 KaTeX 字体和 `content/media/`；
-4. 运行 `tests/run.mjs` 中的四组测试（随机数、实例化与判分、进度存储、样例内容），当前共 21 个断言组。
+4. 运行 `tests/run.mjs` 中的四组测试（随机数、实例化与判分、进度存储、迁移内容与题库结构），当前共 21 个断言组。
 
 只运行 `npm test` 时读取的是上一次构建的 `dist/data/bank.json`；改了题目后先 `npm run build` 或直接 `npm run check`。本仓库的受限环境下标准 `node --test` 可能因进程启动限制失败，所以统一入口是 `node tests/run.mjs`，它按顺序在同一进程内加载测试文件。
 
@@ -238,7 +238,7 @@ npm run preview
 npm run test:e2e
 ```
 
-`tests/e2e.mjs` 使用 `playwright-core`，默认查找本机 Edge；可用 `E2E_EDGE_PATH` 指向任意 Chromium 可执行文件，或用 `E2E_CDP_URL` 连接已经开放调试端口的浏览器，用 `E2E_BASE_URL` 指向其它预览地址。脚本会把截图写到被忽略的 `test-results/`，并覆盖首页、题目导航、各类题型、判分、重做、本地进度恢复与清除、空章节、404 和 390px 移动端布局。该脚本需要在有可用浏览器的环境执行；构建工作流不依赖它。人工验收至少应实际走一遍：进入第一章、空提交、答错与答对、重做、多选少选/全选、简答保存与修改、数据题换种子、刷新恢复、首页统计与清除进度。
+`tests/e2e.mjs` 使用 `playwright-core`，默认查找本机 Edge；可用 `E2E_EDGE_PATH` 指向任意 Chromium 可执行文件，或用 `E2E_CDP_URL` 连接已经开放调试端口的浏览器，用 `E2E_BASE_URL` 指向其它预览地址。脚本会把截图写到被忽略的 `test-results/`，并覆盖 19 章首页、绪论固定顺序单选、选项随机单选、简答、本地进度恢复与清除、空章节、404 和 390px 移动端布局。该脚本需要在有可用浏览器的环境执行；构建工作流不依赖它。人工验收至少应实际走一遍：进入绪论、空提交、答错与答对、重做、选项随机题换种子、简答保存与修改、刷新恢复、首页统计与清除进度、空章节与 404；框架的判断题、多选题和数据随机能力仍需在后续录入相应题型时验证。
 
 ## 常见问题与限制
 
@@ -248,7 +248,7 @@ npm run test:e2e
 - **为什么修改题目后旧作答不见了？** 修订号变化后，旧记录按设计不计入新题进度；这样不会用旧题的数据、选项或答案错判新题。清除对应旧记录或重新作答即可。
 - **为什么在 `file://` 下空白？** 浏览器不允许 `file://` 正常获取模块和数据；用预览服务器或部署后的 HTTPS 地址访问。
 - **样式或图片不显示？** 检查 `npm run build` 是否成功、图片是否放在 `content/media/` 且 Markdown 使用相对路径；GitHub Pages 项目页面需要相对路径。
-- **目前还没有什么？** 原 Typst 题库的批量迁移、在线编辑器、搜索筛选、账号/云同步/排行、简答自动评分、后台防作弊和浏览器端 CI 均未实现；当前重点是公开数据格式与练习站框架。
+- **目前还没有什么？** 其余 18 个章节的题目迁移、在线编辑器、搜索筛选、账号/云同步/排行、简答自动评分、后台防作弊和浏览器端 CI 均未实现；当前重点是按章节逐步迁移真实题库。
 
 ## 接下来可以怎么添题
 

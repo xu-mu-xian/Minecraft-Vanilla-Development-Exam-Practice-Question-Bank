@@ -250,7 +250,7 @@ function renderHome() {
     return `<article class="chapter-card accent-${accent}">
       <div class="chapter-top">
         <span class="chapter-index">${String(index + 1).padStart(2, '0')}</span>
-        <span class="chapter-tag">${hasQuestions ? '示例章节' : '题目待迁移'}</span>
+        <span class="chapter-tag">${hasQuestions ? '可练习' : '题目待迁移'}</span>
       </div>
       <h3>${esc(chapter.title)}</h3>
       <p class="chapter-desc">${esc(chapter.description || '（还没有填写章节说明）')}</p>
@@ -268,7 +268,7 @@ function renderHome() {
   }).join('\n');
 
   const firstPracticeLink = firstWithQuestions
-    ? `<a class="button secondary" href="${practiceHash(firstWithQuestions.chapter.id, '')}">直接做示例题 <span aria-hidden="true">→</span></a>`
+    ? `<a class="button secondary" href="${practiceHash(firstWithQuestions.chapter.id, '')}">直接开始练习 <span aria-hidden="true">→</span></a>`
     : '';
   const intro = bank.course.description ? `${esc(bank.course.description)}。` : '';
 
@@ -277,7 +277,7 @@ function renderHome() {
       <div class="hero-copy">
         <p class="eyebrow">PUBLIC QUESTION BANK / STATIC PRACTICE</p>
         <h1 id="hero-heading">把题做一遍，<br><span>把原理弄明白。</span></h1>
-        <p class="lead">${intro}题目以公开的 Markdown 编写，构建时打包为纯静态站点；选项和部分题目的数据可以按随机种子变化，判分与作答记录都在浏览器本地完成。</p>
+        <p class="lead">${intro}题目以公开的 Markdown 编写，构建时打包为纯静态站点；选项可按随机种子重排，框架也支持题目数据生成，判分与作答记录都在浏览器本地完成。</p>
         <div class="hero-actions">
           <button type="button" class="button primary" id="browse-chapters">浏览章节目录 <span aria-hidden="true">↓</span></button>
           ${firstPracticeLink}
@@ -301,7 +301,7 @@ function renderHome() {
     </section>
 
     <section class="stat-strip" aria-label="题库概况">
-      <div class="stat"><span class="stat-number accent-text">${totalQuestions}</span><span class="stat-label">道示例题</span></div>
+      <div class="stat"><span class="stat-number accent-text">${totalQuestions}</span><span class="stat-label">道可练习题</span></div>
       <div class="stat"><span class="stat-number">${bank.course.chapters.length}</span><span class="stat-label">个章节</span></div>
       <div class="stat"><span class="stat-number">${presentTypes}</span><span class="stat-label">种题型</span></div>
       <div class="stat"><span class="stat-number">${totalAnswered}<small> / ${totalQuestions}</small></span><span class="stat-label">本机已答 · 答对 ${totalCorrect}</span></div>
@@ -315,7 +315,7 @@ function renderHome() {
         </div>
         <p class="section-note">按章节练习；每个章节独立记录进度。</p>
       </div>
-      <div class="notice"><strong>框架示例：</strong>目前只放了 ${totalQuestions} 道示例题，用来验证选项随机、数据随机与判分流程；原有 Typst 题库尚未批量迁移。新增题目只需编写公开的 Markdown 和（可选的）生成器。</div>
+      <div class="notice"><strong>迁移进度：</strong>当前已收录 ${totalQuestions} 道题，按《习题册》的 ${bank.course.chapters.length} 个章节组织；尚未录入题目的章节会先显示为“题目待迁移”。目前录入的题目暂未启用数据随机。</div>
       <div class="chapter-grid">
         ${chapterCards}
       </div>

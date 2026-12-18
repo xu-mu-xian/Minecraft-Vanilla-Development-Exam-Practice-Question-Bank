@@ -21,7 +21,7 @@ const bank = JSON.parse(await readFile(path.join(webRoot, 'dist', 'data', 'bank.
 const baseUrl = (process.env.E2E_BASE_URL ?? 'http://127.0.0.1:4173/').replace(/\/?$/, '/');
 const cdpUrl = process.env.E2E_CDP_URL ?? '';
 const progressKey = 'mcvd-practice-progress-v1';
-const chapterId = 'sample-foundations';
+const chapterId = 'introduction';
 const chapterQuestions = bank.questions.filter((question) => question.chapter === chapterId);
 
 await mkdir(artifactsDir, { recursive: true });
@@ -62,10 +62,20 @@ async function waitForSeedChange(page, previous) {
   }, previous);
 }
 
+function questionIndex(id) {
+  const index = chapterQuestions.findIndex((question) => question.id === id);
+  assert.ok(index >= 0, `找不到题目 ${id}`);
+  return index;
+}
+
 function expectedQuestion(questionId, seed) {
-  const question = chapterQuestions.find((item) => item.id === questionId);
-  assert.ok(question, `找不到题目 ${questionId}`);
+  const question = chapterQuestions[questionIndex(questionId)];
   return instantiateQuestion(question, { generators, seed });
+}
+
+// 绪论前两题只有行内代码格式；页面 innerText 会去掉反引号，因此按同样方式比较文本。
+function plainOptionText(text) {
+  return text.replace(/`/g, '');
 }
 
 async function optionTexts(page) {
@@ -88,11 +98,22 @@ async function readProgress(page) {
   }, progressKey);
 }
 
-async function waitForQuestionTitle(page, title) {
-  await page.locator('.question-card h2').filter({ hasText: title }).waitFor();
+async function waitForQuestion(page, id) {
+  const index = questionIndex(id);
+  await page.waitForFunction(({ current, total }) => {
+    const line = document.querySelector('.toolbar-line');
+    return Boolean(line)
+      && line.textContent.replace(/\s+/g, ' ').includes(`第 ${current} / ${total} 题`)
+      && Boolean(document.querySelector('.question-card'));
+  }, { current: index + 1, total: chapterQuestions.length });
 }
 
-async function check(condition, message) {
+async function goToQuestion(page, id) {
+  await page.locator(`[data-action="go-question"][data-index="${questionIndex(id)}"]`).click();
+  await waitForQuestion(page, id);
+}
+
+function check(condition, message) {
   assert.ok(condition, message);
 }
 
@@ -128,33 +149,34 @@ async function run() {
     await page.reload();
     await page.locator('#hero-heading').waitFor();
     check((await bodyText(page, '#hero-heading')).includes('把题做一遍'), '首页主标题没有显示');
-    check((await page.locator('.chapter-card').count()) === 3, '首页应该渲染 3 个章节');
+    check((await page.locator('.chapter-card').count()) === 19, '首页应该渲染 19 个章节');
     const statsBefore = squash(await bodyText(page, '.stat-strip'));
-    check(statsBefore.includes('5道示例题') && statsBefore.includes('3个章节') && statsBefore.includes('4种题型'), '首页概况统计不正确');
-    check(statsBefore.includes('0/5本机已答·答对0'), '初始进度应为 0');
-    check((await page.locator('.chapter-card').nth(1).locator('text=题目待迁移').count()) > 0, '空章节应显示“题目待迁移”');
+    check(statsBefore.includes('74道可练习题') && statsBefore.includes('19个章节') && statsBefore.includes('2种题型'), '首页概况统计不正确');
+    check(statsBefore.includes('0/74本机已答·答对0'), '初始进度应为 0');
+    check(compact(await page.locator('.chapter-card').first().innerText()).includes('可练习'), '已录入章节应显示“可练习”');
+    check((await page.locator('.chapter-card').nth(1).locator('text=题目待迁移').count()) > 0, '未录入章节应显示“题目待迁移”');
     check((await page.locator('#clear-progress').isDisabled()), '没有进度时清除按钮应禁用');
     await page.screenshot({ path: path.join(artifactsDir, 'e2e-home.png'), fullPage: true });
-    console.log('✓ 首页与章节目录显示正常');
+    console.log('✓ 首页与 19 个章节目录显示正常');
 
-    // 2. 进入第一章练习，地址中自动写入随机种子
+    // 2. 进入绪论；第 1 题是固定顺序的静态单选题
     await page.locator('.chapter-card').first().locator('a.button.primary').click();
-    await page.waitForURL(/#\/practice\/sample-foundations\?seed=.+/);
-    await waitForQuestionTitle(page, 'pack.mcmeta 的作用');
+    await page.waitForURL(/#\/practice\/introduction\?seed=.+/);
+    await waitForQuestion(page, 'intro-001');
     let seed = await currentSeed(page);
     check(seed, '练习题地址中应该有随机种子');
-    check((await page.locator('.question-card .type-badge').innerText()).trim() === '单选题', '第 1 题应为单选题');
-    check((await page.locator('.meta-flag').allInnerTexts()).map(compact).includes('选项随机'), '第 1 题应标记选项随机');
+    check((await page.locator('.question-card .type-badge').innerText()).trim() === '单选题', '绪论第 1 题应为单选题');
+    check((await page.locator('.question-card .meta-flag').count()) === 0, '第 1 题不应标记选项随机或数据随机');
     check((await page.locator('.option').count()) === 4, '第 1 题应有 4 个选项');
 
-    let expected = expectedQuestion('sample-pack-mcmeta', seed);
-    assert.deepEqual(await optionTexts(page), expected.options.map((option) => compact(option.text)));
+    let expected = expectedQuestion('intro-001', seed);
+    assert.deepEqual(await optionTexts(page), expected.options.map((option) => plainOptionText(option.text)));
     let correctLabels = expected.options.filter((option) => option.correct).map((option) => option.label);
     let wrongLabels = expected.options.filter((option) => !option.correct).map((option) => option.label);
     check(correctLabels.length === 1 && wrongLabels.length === 3, '第 1 题应有 1 个正确选项');
     await page.screenshot({ path: path.join(artifactsDir, 'e2e-practice-single.png'), fullPage: true });
 
-    // 3. 空提交、错误提交、即时判分、重做与正确提交
+    // 3. 空提交、错误提交、即时判分、固定选项重做与正确提交
     await submit(page);
     await page.locator('#form-error').waitFor({ state: 'visible' });
     check((await bodyText(page, '#form-error')) === '请先选择一个选项。', '空提交应提示选择选项');
@@ -166,13 +188,14 @@ async function run() {
     check((await page.locator('.option.is-correct').count()) === 1, '提交后应高亮 1 个正确选项');
     check((await page.locator('.option.is-wrong').count()) === 1, '提交后应标记选中的错误选项');
     check((await page.locator('.option input[name="choice"]').first().isDisabled()), '判分后选项应禁用');
-    check((await bodyText(page, '.option.is-correct')).includes(expected.options.find((option) => option.correct).text.replace(/`/g, '')), '正确选项的标签和文本应与当前种子一致');
+    check((await bodyText(page, '.option.is-correct')).includes(plainOptionText(expected.options.find((option) => option.correct).text)), '正确选项的标签和文本应与当前种子一致');
     check((await bodyText(page, '.toolbar-line')).includes('已答 1 · 答对 0'), '错误作答后的进度应更新');
     await page.locator('#review-panel').waitFor();
     await page.screenshot({ path: path.join(artifactsDir, 'e2e-practice-feedback.png'), fullPage: true });
     let stored = await readProgress(page);
     assert.equal(stored.version, 1);
     assert.equal(stored.chapters[chapterId].questions.length, 1);
+    assert.equal(stored.chapters[chapterId].questions[0].id, 'intro-001');
     assert.equal(stored.chapters[chapterId].questions[0].status, 'incorrect');
     assert.equal(stored.chapters[chapterId].questions[0].seed, seed);
 
@@ -180,10 +203,12 @@ async function run() {
     await page.locator('[data-action="retry"]').first().click();
     await waitForSeedChange(page, oldSeed);
     seed = await currentSeed(page);
+    await waitForQuestion(page, 'intro-001');
     check((await page.locator('.option.is-graded').count()) === 0, '重做后应恢复为未判分样式');
     check(!(await page.locator('.option input[name="choice"]').first().isDisabled()), '重做后选项应重新可选');
-    expected = expectedQuestion('sample-pack-mcmeta', seed);
-    assert.deepEqual(await optionTexts(page), expected.options.map((option) => compact(option.text)));
+    expected = expectedQuestion('intro-001', seed);
+    assert.deepEqual(await optionTexts(page), expected.options.map((option) => plainOptionText(option.text)));
+    check((await page.locator('.question-card .meta-flag').count()) === 0, '换种子不应给固定顺序题加上选项随机标记');
     correctLabels = expected.options.filter((option) => option.correct).map((option) => option.label);
     await clickOption(page, correctLabels[0]);
     await submit(page);
@@ -196,137 +221,91 @@ async function run() {
 
     // 4. 刷新后仍能恢复作答和解析
     await page.reload();
-    await waitForQuestionTitle(page, 'pack.mcmeta 的作用');
+    await waitForQuestion(page, 'intro-001');
     await page.locator('#answer-feedback').waitFor();
     check((await bodyText(page, '#answer-feedback')).startsWith('回答正确'), '刷新后应恢复已判分状态');
     check((await page.locator('.option.is-graded').count()) === 4, '刷新后应恢复已判分的选项');
     check((await currentSeed(page)) === seed, '刷新后地址中的种子应保留');
-    console.log('✓ 单选：空提交、选项随机、判分、重做、刷新恢复均正常');
+    console.log('✓ 固定顺序单选：空提交、判分、重做、刷新恢复均正常');
 
-    // 5. 回首页检查章节进度，再进入第二章验证固定顺序题不被打乱
+    // 5. 回首页检查章节进度；再进入第 2 题验证选项随机
     await page.locator('a.back-link').click();
     await page.locator('#hero-heading').waitFor();
-    check(compact(await page.locator('.chapter-card').first().innerText()).includes('已答 1 / 5 · 答对 1'), '首页应显示保存的章节进度');
-
+    check(compact(await page.locator('.chapter-card').first().innerText()).includes('已答 1 / 74 · 答对 1'), '首页应显示保存的章节进度');
     await page.locator('.chapter-card').first().locator('a.button.primary').click();
-    await page.waitForURL(/#\/practice\/sample-foundations\?seed=.+/);
-    await waitForQuestionTitle(page, 'pack.mcmeta 的作用');
+    await page.waitForURL(/#\/practice\/introduction\?seed=.+/);
+    await waitForQuestion(page, 'intro-001');
     check((await bodyText(page, '.toolbar-hint')).includes('当前题已作答，显示的是作答时种子'), '已作答题目应继续显示作答时的种子版本');
     check((await page.locator('.option.is-graded').count()) === 4, '重新进入练习应恢复已判分的题目');
-    await page.locator('[data-action="go-question"][data-index="1"]').click();
-    await waitForQuestionTitle(page, '可以省略 pack.mcmeta 吗');
-    check((await page.locator('.question-card .type-badge').innerText()).trim() === '判断题', '第 2 题应为判断题');
-    check((await page.locator('.question-card .meta-flag').count()) === 0, '顺序有意义的判断题不应标记随机选项');
-    const fixedOrderBefore = await optionTexts(page);
-    const fixedSeedBefore = await currentSeed(page);
-    await page.locator('#reseed-button').click();
-    await waitForSeedChange(page, fixedSeedBefore);
-    assert.deepEqual(await optionTexts(page), fixedOrderBefore, '关闭选项随机后，换种子不应改变选项顺序');
-    console.log('✓ 判断题：顺序语义相关时保持选项固定，换种子不重排');
-
-    if ((await page.locator('.question-card h2').innerText()).trim() !== '数据包与资源包的目录') {
-      await page.locator('[data-action="go-question"][data-index="2"]').click();
-    }
-    await waitForQuestionTitle(page, '数据包与资源包的目录');
+    await goToQuestion(page, 'intro-002');
+    check((await page.locator('.question-card .type-badge').innerText()).trim() === '单选题', '第 2 题应为单选题');
+    check((await page.locator('.question-card .meta-flag').allInnerTexts()).map(compact).join('|') === '选项随机', '第 2 题应只标记选项随机');
+    check((await page.locator('.question-card .meta-flag').allInnerTexts()).map(compact).includes('数据随机') === false, '当前迁移题目不应标记数据随机');
     seed = await currentSeed(page);
-    expected = expectedQuestion('sample-pack-layout', seed);
+    expected = expectedQuestion('intro-002', seed);
+    const firstOrder = await optionTexts(page);
+    assert.deepEqual(firstOrder, expected.options.map((option) => plainOptionText(option.text)));
+
+    let changedOrder = firstOrder;
+    for (let attempt = 0; attempt < 6 && changedOrder.join('|') === firstOrder.join('|'); attempt += 1) {
+      const shuffleOldSeed = seed;
+      await page.locator('#reseed-button').click();
+      await waitForSeedChange(page, shuffleOldSeed);
+      seed = await currentSeed(page);
+      expected = expectedQuestion('intro-002', seed);
+      const nextOrder = await optionTexts(page);
+      assert.deepEqual(nextOrder, expected.options.map((option) => plainOptionText(option.text)), '换种子后选项顺序应与当前种子一致');
+      changedOrder = nextOrder;
+    }
+    check(changedOrder.join('|') !== firstOrder.join('|'), '连续换种子后选项顺序应发生变化');
+    expected = expectedQuestion('intro-002', seed);
     correctLabels = expected.options.filter((option) => option.correct).map((option) => option.label);
-    wrongLabels = expected.options.filter((option) => !option.correct).map((option) => option.label);
-    check(correctLabels.length === 3 && wrongLabels.length === 1, '第 3 题应有 3 个正确选项');
     await clickOption(page, correctLabels[0]);
     await submit(page);
     await page.locator('#answer-feedback').waitFor();
-    check((await bodyText(page, '#answer-feedback')).startsWith('回答错误'), '多选只选一个正确项应判错');
-    check((await page.locator('.option.is-correct').count()) === 3, '多选判分后应高亮 3 个正确选项');
-
-    const multiOldSeed = seed;
-    await page.locator('[data-action="retry"]').first().click();
-    await waitForSeedChange(page, multiOldSeed);
-    seed = await currentSeed(page);
-    expected = expectedQuestion('sample-pack-layout', seed);
-    correctLabels = expected.options.filter((option) => option.correct).map((option) => option.label);
-    for (const label of correctLabels) {
-      await clickOption(page, label);
-    }
-    await submit(page);
-    await page.locator('#answer-feedback').waitFor();
-    check((await bodyText(page, '#answer-feedback')).startsWith('回答正确'), '多选全部选对且不选错应判对');
-    console.log('✓ 多选：少选判错，全部选对判对，选项重排后按标签重新判分');
+    check((await bodyText(page, '#answer-feedback')).startsWith('回答正确'), '选项重排后按新标签提交应判为正确');
+    check((await bodyText(page, '.toolbar-line')).includes('已答 2 · 答对 2'), '第 2 题答对后的进度应为已答 2、答对 2');
+    console.log('✓ 选项随机：重排与期望一致，重排后按新标签判分正确');
 
     // 6. 简答题：不计分、保存答案与参考答案、可更新
-    await page.locator('[data-action="go-question"][data-index="3"]').click();
-    await waitForQuestionTitle(page, 'pack.mcmeta 至少要告诉游戏什么');
-    check((await page.locator('.question-card .type-badge').innerText()).trim() === '简答题', '第 4 题应为简答题');
+    await goToQuestion(page, 'intro-062');
+    check((await page.locator('.question-card .type-badge').innerText()).trim() === '简答题', '第 62 题应为简答题');
     await submit(page);
     await page.locator('#form-error').waitFor({ state: 'visible' });
     check((await bodyText(page, '#form-error')) === '请先写下你的答案，再保存。', '简答空提交应提示填写答案');
-    await page.locator('#essay-answer').fill('描述信息，以及兼容的数据包格式版本信息。');
+    await page.locator('#essay-answer').fill('1. 进度文件夹；2. 纹理文件夹。');
     await submit(page);
     await page.locator('#reference-panel').waitFor();
     check((await bodyText(page, '#answer-feedback')).includes('本题不计分'), '简答题反馈应明确不计分');
-    check((await bodyText(page, '#reference-panel')).includes('描述信息') && (await bodyText(page, '#reference-panel')).includes('min_format'), '简答题应显示参考答案和解析');
-    check((await page.locator('#essay-answer').inputValue()) === '描述信息，以及兼容的数据包格式版本信息。', '保存后应保留作答文本');
-    await page.locator('#essay-answer').fill('补充：还包括数据包列表里展示的名称。');
+    check((await bodyText(page, '#reference-panel')).includes('obtain_armor.json') && (await bodyText(page, '#reference-panel')).includes('minerable.json'), '简答题应显示参考答案和解析');
+    check((await page.locator('#essay-answer').inputValue()) === '1. 进度文件夹；2. 纹理文件夹。', '保存后应保留作答文本');
+    await page.locator('#essay-answer').fill('1. 进度文件夹；2. 纹理文件夹。补充：以上均为相对路径示例。');
     await page.locator('#answer-form button[type="submit"]').click();
     await page.locator('#answer-feedback').waitFor();
-    check((await page.locator('#essay-answer').inputValue()) === '补充：还包括数据包列表里展示的名称。', '简答题应可修改并更新答案');
-    check((await bodyText(page, '.toolbar-line')).includes('已答 3 · 答对 3'), '简答题应计入已答但不计入答对');
+    check((await page.locator('#essay-answer').inputValue()) === '1. 进度文件夹；2. 纹理文件夹。补充：以上均为相对路径示例。', '简答题应可修改并更新答案');
+    check((await bodyText(page, '.toolbar-line')).includes('已答 3 · 答对 2'), '简答题应计入已答但不计入答对');
     await page.screenshot({ path: path.join(artifactsDir, 'e2e-practice-essay.png'), fullPage: true });
     console.log('✓ 简答：空提交拦截、保存、参考答案展示、不计分与修改更新正常');
 
-    // 7. 数据随机题：换种子后题干、选项、答案同步变化
-    await page.locator('[data-action="go-question"][data-index="4"]').click();
-    await waitForQuestionTitle(page, '循环装置的等待刻数');
-    check((await page.locator('.meta-flag').allInnerTexts()).map(compact).join('|') === '选项随机|数据随机', '第 5 题应同时标记选项随机与数据随机');
-    seed = await currentSeed(page);
-    expected = expectedQuestion('sample-loop-waits', seed);
-    let stemBefore = await bodyText(page, '.question-stem');
-    let stemAfter = stemBefore;
-    for (let attempt = 0; attempt < 4 && stemAfter === stemBefore; attempt += 1) {
-      const dataOldSeed = seed;
-      await page.locator('#reseed-button').click();
-      await waitForSeedChange(page, dataOldSeed);
-      seed = await currentSeed(page);
-      expected = expectedQuestion('sample-loop-waits', seed);
-      stemAfter = await bodyText(page, '.question-stem');
-    }
-    const textsAfter = await optionTexts(page);
-    assert.notEqual(stemAfter, stemBefore, '换种子后随机数据题的题干应变化');
-    assert.equal(stemAfter, compact(expected.prompt));
-    const correctIndex = expected.options.findIndex((option) => option.correct);
-    assert.equal(textsAfter[correctIndex], compact(expected.options[correctIndex].text));
-    const answerText = textsAfter[correctIndex];
-    const loopMatch = expected.prompt.match(/等待 (\d+) 游戏刻.*?到第 (\d+) 次输出结束/s);
-    const loopAnswer = Number(loopMatch[1]) * (Number(loopMatch[2]) - 1);
-    check(answerText === String(loopAnswer), '数据随机后正确答案应与新题干的间隔、次数一致');
-    check(stemAfter.includes(loopMatch[1]) && stemAfter.includes(loopMatch[2]), '新题干应包含新生成的间隔与次数');
-    const dataCorrectLabel = expected.options[correctIndex].label;
-    await clickOption(page, dataCorrectLabel);
-    await submit(page);
-    await page.locator('#answer-feedback').waitFor();
-    check((await bodyText(page, '#answer-feedback')).startsWith('回答正确'), '数据随机题应按新数据的答案判分');
-    check((await bodyText(page, '.toolbar-line')).includes('已答 5 · 答对 4'), '全部作答后的章节进度应为已答 5、答对 4');
-    console.log('✓ 数据随机：换种子后题干、选项、正确答案与判分同步');
-
-    // 8. 首页总进度、清除本机进度与 404/空章节
+    // 7. 首页总进度、清除本机进度与 404/空章节
     await page.locator('a.back-link').click();
     await page.locator('#hero-heading').waitFor();
     const statsFull = squash(await bodyText(page, '.stat-strip'));
-    check(statsFull.includes('5/5本机已答·答对4'), '首页总进度应为 5 / 5、答对 4');
+    check(statsFull.includes('3/74本机已答·答对2'), '首页总进度应为 3 / 74、答对 2');
     let dialogMessage = '';
     page.once('dialog', async (dialog) => {
       dialogMessage = dialog.message();
       await dialog.accept();
     });
     await page.locator('#clear-progress').click();
-    await page.waitForFunction(() => document.querySelector('.stat-strip')?.textContent.includes('0 / 5'));
+    await page.waitForFunction(() => document.querySelector('.stat-strip')?.textContent.includes('0 / 74'));
     check(dialogMessage.includes('确定清除本机保存的全部作答记录吗'), '清除进度前应弹出确认对话框');
     check((await readProgress(page)) === null, '清除后 localStorage 中不应再有进度');
     check(await page.locator('#clear-progress').isDisabled(), '清除后按钮应禁用');
-    assert.equal((await page.locator('.chapter-card').first().innerText()).includes('已答 1 / 5'), false);
+    assert.equal((await page.locator('.chapter-card').first().innerText()).includes('已答 3 / 74'), false);
     console.log('✓ 本地进度：刷新恢复、首页汇总与确认清除正常');
 
-    await page.goto(`${baseUrl}#/practice/datapack-and-resourcepack`);
+    await page.goto(`${baseUrl}#/practice/coordinates`);
     await page.locator('.center-card').waitFor();
     check((await bodyText(page, '.center-card')).includes('这一章目前还没有题目'), '空章节应显示空状态');
     await page.goto(`${baseUrl}#/does-not-exist`);
@@ -334,7 +313,7 @@ async function run() {
     check((await bodyText(page, '.center-card')).includes('这个页面不存在'), '未知路由应显示 404 状态');
     console.log('✓ 空章节与 404 状态页正常');
 
-    // 9. 移动端布局无横向溢出
+    // 8. 移动端布局无横向溢出
     await page.goto(baseUrl);
     await page.locator('#hero-heading').waitFor();
     await page.setViewportSize({ width: 390, height: 844 });
@@ -343,8 +322,8 @@ async function run() {
     check(overflow.scroll <= overflow.client + 1, `移动端首页横向溢出：${JSON.stringify(overflow)}`);
     await page.screenshot({ path: path.join(artifactsDir, 'e2e-home-mobile.png'), fullPage: true });
     await page.locator('.chapter-card').first().locator('a.button.primary').click();
-    await page.waitForURL(/#\/practice\/sample-foundations\?seed=.+/);
-    await waitForQuestionTitle(page, 'pack.mcmeta 的作用');
+    await page.waitForURL(/#\/practice\/introduction\?seed=.+/);
+    await waitForQuestion(page, 'intro-001');
     await page.waitForFunction(() => document.documentElement.clientWidth === 390);
     overflow = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
     check(overflow.scroll <= overflow.client + 1, `移动端练习页横向溢出：${JSON.stringify(overflow)}`);
@@ -352,7 +331,7 @@ async function run() {
     console.log('✓ 390px 移动端首页与练习页无横向溢出');
 
     assert.deepEqual(consoleErrors, [], '浏览器控制台不应出现错误');
-    console.log(`E2E 全部通过：首页、单选、判断、多选、简答、数据随机、本地进度、状态页、移动端布局。截图位于 ${artifactsDir}`);
+    console.log(`E2E 全部通过：首页、固定/随机选项单选、简答、本地进度、状态页、移动端布局。截图位于 ${artifactsDir}`);
   } catch (error) {
     if (page) {
       await page.screenshot({ path: path.join(artifactsDir, 'e2e-failure.png'), fullPage: true }).catch(() => {});
