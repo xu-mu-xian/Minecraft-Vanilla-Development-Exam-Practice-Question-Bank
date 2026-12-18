@@ -13,7 +13,8 @@ const coordinates = bank.questions.filter((question) => question.chapter === 'co
 const uuidSelector = bank.questions.filter((question) => question.chapter === 'uuid-and-selectors');
 const nbtFormat = bank.questions.filter((question) => question.chapter === 'nbt-format');
 const textComponents = bank.questions.filter((question) => question.chapter === 'text-components-and-chat-types');
-const migrated = [...intro, ...coordinates, ...uuidSelector, ...nbtFormat, ...textComponents];
+const worldSaveFormat = bank.questions.filter((question) => question.chapter === 'world-save-format');
+const migrated = [...intro, ...coordinates, ...uuidSelector, ...nbtFormat, ...textComponents, ...worldSaveFormat];
 const byId = new Map(migrated.map((question) => [question.id, question]));
 const single = migrated.filter((question) => question.type === 'single');
 const essay = migrated.filter((question) => question.type === 'essay');
@@ -24,14 +25,15 @@ const FIXED_ORDER_IDS = [
   'intro-046', 'intro-047', 'intro-053', 'intro-054', 'intro-055', 'intro-060',
   'coord-006', 'coord-010', 'coord-015', 'coord-017', 'coord-026',
   'nbt-002', 'text-002', 'text-004',
+  'world-001', 'world-002', 'world-006',
 ];
 
-test('按原书划分出 19 个章节，已完成前五章共 113 题的迁移', () => {
+test('按原书划分出 19 个章节，已完成前六章共 124 题的迁移', () => {
   assert.equal(bank.schemaVersion, 1);
   assert.deepEqual(bank.stats, {
     chapters: 19,
-    questions: 113,
-    byType: { single: 95, multiple: 0, true_false: 0, essay: 18 },
+    questions: 124,
+    byType: { single: 101, multiple: 0, true_false: 0, essay: 23 },
   });
   assert.deepEqual(bank.course.chapters.map((chapter) => chapter.id), [
     'introduction', 'coordinates', 'uuid-and-selectors', 'nbt-format',
@@ -44,6 +46,7 @@ test('按原书划分出 19 个章节，已完成前五章共 113 题的迁移',
   assert.equal(bank.course.chapters[2].title, 'UUID与目标选择器');
   assert.equal(bank.course.chapters[3].title, 'NBT格式');
   assert.equal(bank.course.chapters[4].title, '文本组件与聊天类型');
+  assert.equal(bank.course.chapters[5].title, '存档格式');
   assert.equal(intro.length, 74);
   assert.deepEqual(intro.map((question) => question.id), Array.from({ length: 74 }, (_, index) => `intro-${String(index + 1).padStart(3, '0')}`));
   assert.equal(coordinates.length, 31);
@@ -51,9 +54,10 @@ test('按原书划分出 19 个章节，已完成前五章共 113 题的迁移',
   assert.deepEqual(uuidSelector.map((question) => question.id), ['uuid-001']);
   assert.deepEqual(nbtFormat.map((question) => question.id), ['nbt-001', 'nbt-002']);
   assert.deepEqual(textComponents.map((question) => question.id), ['text-001', 'text-002', 'text-003', 'text-004', 'text-005']);
-  assert.ok(bank.questions.every((question) => ['introduction', 'coordinates', 'uuid-and-selectors', 'nbt-format', 'text-components-and-chat-types'].includes(question.chapter)));
+  assert.deepEqual(worldSaveFormat.map((question) => question.id), Array.from({ length: 11 }, (_, index) => `world-${String(index + 1).padStart(3, '0')}`));
+  assert.ok(bank.questions.every((question) => ['introduction', 'coordinates', 'uuid-and-selectors', 'nbt-format', 'text-components-and-chat-types', 'world-save-format'].includes(question.chapter)));
   assert.deepEqual(Object.keys(bank.stats.byType), ['single', 'multiple', 'true_false', 'essay']);
-  assert.deepEqual({ single: single.length, essay: essay.length, other: migrated.length - single.length - essay.length }, { single: 95, essay: 18, other: 0 });
+  assert.deepEqual({ single: single.length, essay: essay.length, other: migrated.length - single.length - essay.length }, { single: 101, essay: 23, other: 0 });
 });
 
 test('已迁移题目均未启用数据随机，题干、解析与原书录入内容保持固定', () => {
@@ -90,9 +94,9 @@ test('只有顺序有语义的题目固定选项，其余静态单选题随种�
     const expected = !FIXED_ORDER_IDS.includes(question.id);
     assert.equal(question.shuffleOptions, expected, `${question.id} 的选项随机设置不符合预期`);
   }
-  assert.equal(single.filter((question) => question.shuffleOptions).length, 74);
+  assert.equal(single.filter((question) => question.shuffleOptions).length, 77);
 
-  for (const id of ['intro-001', 'coord-006', 'coord-010', 'coord-015', 'coord-017', 'coord-026', 'nbt-002', 'text-002', 'text-004']) {
+  for (const id of ['intro-001', 'coord-006', 'coord-010', 'coord-015', 'coord-017', 'coord-026', 'nbt-002', 'text-002', 'text-004', 'world-001', 'world-002', 'world-006']) {
     const fixed = byId.get(id);
     const fixedExpected = fixed.options.map((option) => option.text);
     for (const seed of ['order-a', 'order-b', 'order-c']) {
@@ -101,7 +105,7 @@ test('只有顺序有语义的题目固定选项，其余静态单选题随种�
     }
   }
 
-  for (const id of ['intro-002', 'intro-019', 'intro-042', 'intro-061', 'coord-002', 'coord-019', 'coord-022', 'uuid-001', 'nbt-001', 'text-001', 'text-003']) {
+  for (const id of ['intro-002', 'intro-019', 'intro-042', 'intro-061', 'coord-002', 'coord-019', 'coord-022', 'uuid-001', 'nbt-001', 'text-001', 'text-003', 'world-003', 'world-004', 'world-005']) {
     const question = byId.get(id);
     const expectedOrder = instantiateQuestion(question, { generators, seed: 'order-a' }).options.map((option) => option.text);
     const correct = question.options.find((option) => option.correct).text;
@@ -214,4 +218,58 @@ test('迁移内容保留题干、选项、解析与参考答案的关键部分',
   assert.ok(qText5.prompt.includes('`[Mu_xian] Datapack is loaded.`'));
   assert.ok(qText5.reference.includes('`/say Datapack is loaded.`'));
   assert.ok(qText5.reference.includes('`/teammsg Datapack is loaded.`'));
+
+  const qWorld1 = byId.get('world-001');
+  assert.equal(qWorld1.shuffleOptions, false);
+  assert.equal(qWorld1.options[1].correct, true);
+  assert.ok(qWorld1.analysis.includes('/ride B mount A'));
+  const qWorld2 = byId.get('world-002');
+  assert.equal(qWorld2.options[0].text, '`xp add @s 9 points`');
+  assert.equal(qWorld2.options[0].correct, true);
+  assert.ok(qWorld2.analysis.includes('f(L)=') && qWorld2.analysis.includes('A项符合要求'));
+  const qWorld3 = byId.get('world-003');
+  assert.equal(qWorld3.options[2].text, '`0.3125f`');
+  assert.equal(qWorld3.options[2].correct, true);
+  assert.ok(qWorld3.prompt.includes('media/world-save-bookshelf-interaction.png'));
+  assert.ok(qWorld3.analysis.includes('5像素') && qWorld3.analysis.includes('0.3125f'));
+  const qWorld4 = byId.get('world-004');
+  assert.equal(qWorld4.options[3].text, '`<存档名称>\\dimensions\\minecraft\\the_end\\entities\\r.0.0.mca`');
+  assert.equal(qWorld4.options[3].correct, true);
+  const qWorld5 = byId.get('world-005');
+  assert.equal(qWorld5.options[2].correct, true);
+  assert.ok(qWorld5.options.every((option) => option.text.includes('\\begin{pmatrix}')));
+  assert.ok(qWorld5.analysis.includes('\\begin{pmatrix}x_0\\\\y_0\\\\z_0\\\\1\\end{pmatrix}'));
+  assert.ok(qWorld5.analysis.includes('由此可得变换矩阵'));
+
+  // 原答案册第 6 题答案键为 D，解析却写“C项的命令”。迁移按原答案键与解析保留，不擅自统一。
+  const qWorld6 = byId.get('world-006');
+  assert.equal(qWorld6.shuffleOptions, false);
+  assert.equal(qWorld6.options[2].text, '`xp set @s 8 levels`');
+  assert.equal(qWorld6.options[3].text, '`xp set @s 6 levels`');
+  assert.equal(qWorld6.options[3].correct, true);
+  assert.ok(qWorld6.analysis.includes('C项的命令'));
+
+  const qWorld7 = byId.get('world-007');
+  for (const command of ['/random value 0..9', '/enchant @s sharpness 5', '/recipe give @s minecraft:repeater', '/ride @s mount @n[type=cow]', '/weather thunder']) {
+    assert.ok(qWorld7.reference.includes(command), `world-007 应包含 ${command}`);
+  }
+  const qWorld8 = byId.get('world-008');
+  assert.ok(qWorld8.reference.includes('data modify storage io temp set from entity @s XpTotal'));
+  assert.ok(qWorld8.analysis.includes('XpTotal'));
+  const qWorld9 = byId.get('world-009');
+  assert.ok(qWorld9.reference.includes('xp set @s 68 levels'));
+  assert.ok(qWorld9.reference.includes('xp set @s 367 points'));
+  assert.ok(qWorld9.analysis.includes('11978') && qWorld9.analysis.includes('367'));
+  const qWorld10 = byId.get('world-010');
+  assert.ok(qWorld10.prompt.includes('media/world-save-sign-password.png'));
+  assert.ok(qWorld10.prompt.includes('绿色文本“密码正确”'));
+  assert.ok(qWorld10.reference.includes('setblock -173 65 242 warped_wall_sign[facing=north]'));
+  assert.ok(qWorld10.reference.includes('front_text{messages:["X294jM2d3Ps0"]}'));
+  assert.ok(qWorld10.reference.includes('front_text.message[1] set value {text:"密码正确",color:"green"}'));
+  assert.ok(qWorld10.analysis.includes('front_text{messages:["X294jM2d3Ps0"]}'));
+  const qWorld11 = byId.get('world-011');
+  assert.ok(qWorld11.prompt.includes('Description: Ticking entity'));
+  assert.ok(qWorld11.prompt.includes('minecraft:wind_charge'));
+  assert.ok(qWorld11.prompt.includes('Entity ID: 113'));
+  assert.ok(qWorld11.reference.includes('删除这个实体并向Mojang报告漏洞'));
 });
