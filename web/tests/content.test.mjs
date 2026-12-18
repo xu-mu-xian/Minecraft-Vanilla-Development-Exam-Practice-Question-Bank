@@ -14,7 +14,8 @@ const uuidSelector = bank.questions.filter((question) => question.chapter === 'u
 const nbtFormat = bank.questions.filter((question) => question.chapter === 'nbt-format');
 const textComponents = bank.questions.filter((question) => question.chapter === 'text-components-and-chat-types');
 const worldSaveFormat = bank.questions.filter((question) => question.chapter === 'world-save-format');
-const migrated = [...intro, ...coordinates, ...uuidSelector, ...nbtFormat, ...textComponents, ...worldSaveFormat];
+const scoreboard = bank.questions.filter((question) => question.chapter === 'scoreboard');
+const migrated = [...intro, ...coordinates, ...uuidSelector, ...nbtFormat, ...textComponents, ...worldSaveFormat, ...scoreboard];
 const byId = new Map(migrated.map((question) => [question.id, question]));
 const single = migrated.filter((question) => question.type === 'single');
 const essay = migrated.filter((question) => question.type === 'essay');
@@ -28,12 +29,12 @@ const FIXED_ORDER_IDS = [
   'world-001', 'world-002', 'world-006',
 ];
 
-test('按原书划分出 19 个章节，已完成前六章共 124 题的迁移', () => {
+test('按原书划分出 19 个章节，已完成前七章共 126 题的迁移', () => {
   assert.equal(bank.schemaVersion, 1);
   assert.deepEqual(bank.stats, {
     chapters: 19,
-    questions: 124,
-    byType: { single: 101, multiple: 0, true_false: 0, essay: 23 },
+    questions: 126,
+    byType: { single: 102, multiple: 0, true_false: 0, essay: 24 },
   });
   assert.deepEqual(bank.course.chapters.map((chapter) => chapter.id), [
     'introduction', 'coordinates', 'uuid-and-selectors', 'nbt-format',
@@ -47,6 +48,7 @@ test('按原书划分出 19 个章节，已完成前六章共 124 题的迁移',
   assert.equal(bank.course.chapters[3].title, 'NBT格式');
   assert.equal(bank.course.chapters[4].title, '文本组件与聊天类型');
   assert.equal(bank.course.chapters[5].title, '存档格式');
+  assert.equal(bank.course.chapters[6].title, '记分板');
   assert.equal(intro.length, 74);
   assert.deepEqual(intro.map((question) => question.id), Array.from({ length: 74 }, (_, index) => `intro-${String(index + 1).padStart(3, '0')}`));
   assert.equal(coordinates.length, 31);
@@ -55,9 +57,10 @@ test('按原书划分出 19 个章节，已完成前六章共 124 题的迁移',
   assert.deepEqual(nbtFormat.map((question) => question.id), ['nbt-001', 'nbt-002']);
   assert.deepEqual(textComponents.map((question) => question.id), ['text-001', 'text-002', 'text-003', 'text-004', 'text-005']);
   assert.deepEqual(worldSaveFormat.map((question) => question.id), Array.from({ length: 11 }, (_, index) => `world-${String(index + 1).padStart(3, '0')}`));
-  assert.ok(bank.questions.every((question) => ['introduction', 'coordinates', 'uuid-and-selectors', 'nbt-format', 'text-components-and-chat-types', 'world-save-format'].includes(question.chapter)));
+  assert.deepEqual(scoreboard.map((question) => question.id), ['score-001', 'score-002']);
+  assert.ok(bank.questions.every((question) => ['introduction', 'coordinates', 'uuid-and-selectors', 'nbt-format', 'text-components-and-chat-types', 'world-save-format', 'scoreboard'].includes(question.chapter)));
   assert.deepEqual(Object.keys(bank.stats.byType), ['single', 'multiple', 'true_false', 'essay']);
-  assert.deepEqual({ single: single.length, essay: essay.length, other: migrated.length - single.length - essay.length }, { single: 101, essay: 23, other: 0 });
+  assert.deepEqual({ single: single.length, essay: essay.length, other: migrated.length - single.length - essay.length }, { single: 102, essay: 24, other: 0 });
 });
 
 test('已迁移题目均未启用数据随机，题干、解析与原书录入内容保持固定', () => {
@@ -94,7 +97,7 @@ test('只有顺序有语义的题目固定选项，其余静态单选题随种�
     const expected = !FIXED_ORDER_IDS.includes(question.id);
     assert.equal(question.shuffleOptions, expected, `${question.id} 的选项随机设置不符合预期`);
   }
-  assert.equal(single.filter((question) => question.shuffleOptions).length, 77);
+  assert.equal(single.filter((question) => question.shuffleOptions).length, 78);
 
   for (const id of ['intro-001', 'coord-006', 'coord-010', 'coord-015', 'coord-017', 'coord-026', 'nbt-002', 'text-002', 'text-004', 'world-001', 'world-002', 'world-006']) {
     const fixed = byId.get(id);
@@ -105,7 +108,7 @@ test('只有顺序有语义的题目固定选项，其余静态单选题随种�
     }
   }
 
-  for (const id of ['intro-002', 'intro-019', 'intro-042', 'intro-061', 'coord-002', 'coord-019', 'coord-022', 'uuid-001', 'nbt-001', 'text-001', 'text-003', 'world-003', 'world-004', 'world-005']) {
+  for (const id of ['intro-002', 'intro-019', 'intro-042', 'intro-061', 'coord-002', 'coord-019', 'coord-022', 'uuid-001', 'nbt-001', 'text-001', 'text-003', 'world-003', 'world-004', 'world-005', 'score-001']) {
     const question = byId.get(id);
     const expectedOrder = instantiateQuestion(question, { generators, seed: 'order-a' }).options.map((option) => option.text);
     const correct = question.options.find((option) => option.correct).text;
@@ -272,4 +275,21 @@ test('迁移内容保留题干、选项、解析与参考答案的关键部分',
   assert.ok(qWorld11.prompt.includes('minecraft:wind_charge'));
   assert.ok(qWorld11.prompt.includes('Entity ID: 113'));
   assert.ok(qWorld11.reference.includes('删除这个实体并向Mojang报告漏洞'));
+
+  const qScore1 = byId.get('score-001');
+  assert.equal(qScore1.type, 'single');
+  assert.ok(qScore1.prompt.includes('execute as @a if score @s defeat matches 11.. run <command>'));
+  assert.equal(qScore1.options[2].text, '`scoreboard players display numberformat @s defeat fixed "\\u2690"`');
+  assert.equal(qScore1.options[2].correct, true);
+  assert.ok(qScore1.analysis.includes('玩家的数字格式') && qScore1.analysis.includes('`fixed`'));
+  const qScore2 = byId.get('score-002');
+  assert.equal(qScore2.type, 'essay');
+  assert.ok(qScore2.prompt.includes('时 : 分 : 秒'));
+  assert.ok(qScore2.prompt.includes('快捷栏上方标题。。'));
+  assert.ok(qScore2.reference.includes('scoreboard objectives add time dummy'));
+  assert.ok(qScore2.reference.includes('scoreboard players set #3600 constant 3600'));
+  assert.ok(qScore2.reference.includes('scoreboard players operation #time hour /= #3600 constant'));
+  assert.ok(qScore2.reference.includes('scoreboard players operation #time second %= #60 constant'));
+  assert.ok(qScore2.reference.includes('tellraw @a [{score:{objective:"hour",name:"#time"}},":",{score:{objective:"minute",name:"#time"}},":",{score:{objective:"second",name:"#time"}}]'));
+  assert.ok(qScore2.reference.includes('schedule function timer:main 1s replace'));
 });
