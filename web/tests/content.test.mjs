@@ -16,7 +16,18 @@ const textComponents = bank.questions.filter((question) => question.chapter === 
 const worldSaveFormat = bank.questions.filter((question) => question.chapter === 'world-save-format');
 const scoreboard = bank.questions.filter((question) => question.chapter === 'scoreboard');
 const executeChapter = bank.questions.filter((question) => question.chapter === 'execute');
-const migrated = [...intro, ...coordinates, ...uuidSelector, ...nbtFormat, ...textComponents, ...worldSaveFormat, ...scoreboard, ...executeChapter];
+const textures = bank.questions.filter((question) => question.chapter === 'textures');
+const models = bank.questions.filter((question) => question.chapter === 'models');
+const fonts = bank.questions.filter((question) => question.chapter === 'fonts');
+const sounds = bank.questions.filter((question) => question.chapter === 'sounds');
+const functions = bank.questions.filter((question) => question.chapter === 'functions');
+const predicates = bank.questions.filter((question) => question.chapter === 'predicates');
+const advancements = bank.questions.filter((question) => question.chapter === 'advancements');
+const recipes = bank.questions.filter((question) => question.chapter === 'recipes');
+const enchantments = bank.questions.filter((question) => question.chapter === 'enchantments');
+const miscContentFormats = bank.questions.filter((question) => question.chapter === 'misc-content-formats');
+const worldGeneration = bank.questions.filter((question) => question.chapter === 'world-generation');
+const migrated = bank.questions;
 const byId = new Map(migrated.map((question) => [question.id, question]));
 const single = migrated.filter((question) => question.type === 'single');
 const essay = migrated.filter((question) => question.type === 'essay');
@@ -28,15 +39,15 @@ const FIXED_ORDER_IDS = [
   'coord-006', 'coord-010', 'coord-015', 'coord-017', 'coord-026',
   'nbt-002', 'text-002', 'text-004',
   'world-001', 'world-002', 'world-006',
-  'exec-001',
+  'exec-001', 'model-002', 'model-004', 'misc-003', 'worldgen-002', 'worldgen-003',
 ];
 
-test('按原书划分出 19 个章节，已完成前八章共 132 题的迁移', () => {
+test('按原书划分出 19 个章节，已录入全部 160 题（谓词章原书暂无题目）', () => {
   assert.equal(bank.schemaVersion, 1);
   assert.deepEqual(bank.stats, {
     chapters: 19,
-    questions: 132,
-    byType: { single: 105, multiple: 0, true_false: 0, essay: 27 },
+    questions: 160,
+    byType: { single: 123, multiple: 0, true_false: 0, essay: 37 },
   });
   assert.deepEqual(bank.course.chapters.map((chapter) => chapter.id), [
     'introduction', 'coordinates', 'uuid-and-selectors', 'nbt-format',
@@ -52,6 +63,17 @@ test('按原书划分出 19 个章节，已完成前八章共 132 题的迁移',
   assert.equal(bank.course.chapters[5].title, '存档格式');
   assert.equal(bank.course.chapters[6].title, '记分板');
   assert.equal(bank.course.chapters[7].title, '命令/execute');
+  assert.equal(bank.course.chapters[8].title, '纹理');
+  assert.equal(bank.course.chapters[9].title, '模型');
+  assert.equal(bank.course.chapters[10].title, '字体');
+  assert.equal(bank.course.chapters[11].title, '声音');
+  assert.equal(bank.course.chapters[12].title, '函数');
+  assert.equal(bank.course.chapters[13].title, '谓词');
+  assert.equal(bank.course.chapters[14].title, '进度');
+  assert.equal(bank.course.chapters[15].title, '配方');
+  assert.equal(bank.course.chapters[16].title, '魔咒');
+  assert.equal(bank.course.chapters[17].title, '杂项游戏内容定义格式');
+  assert.equal(bank.course.chapters[18].title, '自定义世界生成');
   assert.equal(intro.length, 74);
   assert.deepEqual(intro.map((question) => question.id), Array.from({ length: 74 }, (_, index) => `intro-${String(index + 1).padStart(3, '0')}`));
   assert.equal(coordinates.length, 31);
@@ -62,9 +84,21 @@ test('按原书划分出 19 个章节，已完成前八章共 132 题的迁移',
   assert.deepEqual(worldSaveFormat.map((question) => question.id), Array.from({ length: 11 }, (_, index) => `world-${String(index + 1).padStart(3, '0')}`));
   assert.deepEqual(scoreboard.map((question) => question.id), ['score-001', 'score-002']);
   assert.deepEqual(executeChapter.map((question) => question.id), ['exec-001', 'exec-002', 'exec-003', 'exec-004', 'exec-005', 'exec-006']);
-  assert.ok(bank.questions.every((question) => ['introduction', 'coordinates', 'uuid-and-selectors', 'nbt-format', 'text-components-and-chat-types', 'world-save-format', 'scoreboard', 'execute'].includes(question.chapter)));
+  assert.deepEqual(textures.map((question) => question.id), ['tex-001']);
+  assert.deepEqual(models.map((question) => question.id), ['model-001', 'model-002', 'model-003', 'model-004', 'model-005']);
+  assert.deepEqual(fonts.map((question) => question.id), ['font-001', 'font-002', 'font-003', 'font-004']);
+  assert.deepEqual(sounds.map((question) => question.id), ['sound-001', 'sound-002']);
+  assert.deepEqual(functions.map((question) => question.id), ['func-001', 'func-002', 'func-003']);
+  assert.deepEqual(predicates.map((question) => question.id), []);
+  assert.deepEqual(advancements.map((question) => question.id), ['adv-001', 'adv-002']);
+  assert.deepEqual(recipes.map((question) => question.id), ['recipe-001']);
+  assert.deepEqual(enchantments.map((question) => question.id), ['enchant-001']);
+  assert.deepEqual(miscContentFormats.map((question) => question.id), ['misc-001', 'misc-002', 'misc-003', 'misc-004', 'misc-005']);
+  assert.deepEqual(worldGeneration.map((question) => question.id), ['worldgen-001', 'worldgen-002', 'worldgen-003', 'worldgen-004']);
+  const chapterIds = bank.course.chapters.map((chapter) => chapter.id);
+  assert.ok(bank.questions.every((question) => chapterIds.includes(question.chapter)));
   assert.deepEqual(Object.keys(bank.stats.byType), ['single', 'multiple', 'true_false', 'essay']);
-  assert.deepEqual({ single: single.length, essay: essay.length, other: migrated.length - single.length - essay.length }, { single: 105, essay: 27, other: 0 });
+  assert.deepEqual({ single: single.length, essay: essay.length, other: migrated.length - single.length - essay.length }, { single: 123, essay: 37, other: 0 });
 });
 
 test('已迁移题目均未启用数据随机，题干、解析与原书录入内容保持固定', () => {
@@ -101,9 +135,9 @@ test('只有顺序有语义的题目固定选项，其余静态单选题随种�
     const expected = !FIXED_ORDER_IDS.includes(question.id);
     assert.equal(question.shuffleOptions, expected, `${question.id} 的选项随机设置不符合预期`);
   }
-  assert.equal(single.filter((question) => question.shuffleOptions).length, 80);
+  assert.equal(single.filter((question) => question.shuffleOptions).length, 93);
 
-  for (const id of ['intro-001', 'coord-006', 'coord-010', 'coord-015', 'coord-017', 'coord-026', 'nbt-002', 'text-002', 'text-004', 'world-001', 'world-002', 'world-006']) {
+  for (const id of ['intro-001', 'coord-006', 'coord-010', 'coord-015', 'coord-017', 'coord-026', 'nbt-002', 'text-002', 'text-004', 'world-001', 'world-002', 'world-006', 'model-002', 'model-004', 'misc-003', 'worldgen-002', 'worldgen-003']) {
     const fixed = byId.get(id);
     const fixedExpected = fixed.options.map((option) => option.text);
     for (const seed of ['order-a', 'order-b', 'order-c']) {
@@ -112,7 +146,7 @@ test('只有顺序有语义的题目固定选项，其余静态单选题随种�
     }
   }
 
-  for (const id of ['intro-002', 'intro-019', 'intro-042', 'intro-061', 'coord-002', 'coord-019', 'coord-022', 'uuid-001', 'nbt-001', 'text-001', 'text-003', 'world-003', 'world-004', 'world-005', 'score-001', 'exec-002', 'exec-003']) {
+  for (const id of ['intro-002', 'intro-019', 'intro-042', 'intro-061', 'coord-002', 'coord-019', 'coord-022', 'uuid-001', 'nbt-001', 'text-001', 'text-003', 'world-003', 'world-004', 'world-005', 'score-001', 'exec-002', 'exec-003', 'model-001', 'font-001', 'sound-001', 'func-001', 'adv-001', 'recipe-001', 'misc-001', 'worldgen-001']) {
     const question = byId.get(id);
     const expectedOrder = instantiateQuestion(question, { generators, seed: 'order-a' }).options.map((option) => option.text);
     const correct = question.options.find((option) => option.correct).text;
@@ -333,4 +367,135 @@ test('迁移内容保留题干、选项、解析与参考答案的关键部分',
   assert.ok(qExec6.analysis.includes('A \\to C'));
   assert.ok(qExec6.analysis.includes('sort=furthest,limit=1'));
   assert.ok(qExec6.reference.includes('execute at @a[tag=swap] as @a[tag=swap,sort=furthest,limit=1] run tp ~ ~ ~'));
+
+  const qTex1 = byId.get('tex-001');
+  assert.equal(qTex1.type, 'essay');
+  assert.ok(qTex1.prompt.includes('16 \\times 128'));
+  assert.ok(qTex1.prompt.includes('边长16的正方形'));
+  assert.ok(qTex1.analysis.includes('128 \\div 16 = 8'));
+  assert.ok(qTex1.reference.includes('may.png.mcmeta'));
+  assert.ok(qTex1.reference.includes('"frames": [ 7, 6, 5, 4, 3, 2, 1, 0 ]'));
+  assert.ok(qTex1.reference.includes('blocks.json'));
+
+  const qModel1 = byId.get('model-001');
+  assert.equal(qModel1.options[1].text, '`[0, 3.33333, 16, 4]`');
+  assert.equal(qModel1.options[1].correct, true);
+  assert.ok(qModel1.analysis.includes('\\frac{16x}{w}'));
+  const qModel2 = byId.get('model-002');
+  assert.equal(qModel2.shuffleOptions, false);
+  assert.equal(qModel2.options[2].correct, true);
+  assert.ok(qModel2.analysis.includes('normalize'));
+  const qModel3 = byId.get('model-003');
+  assert.equal(qModel3.options[1].correct, true);
+  assert.ok(qModel3.analysis.includes('media/model-displacement.png'));
+  assert.ok(qModel3.analysis.includes('minecraft:block/cube'));
+  const qModel4 = byId.get('model-004');
+  assert.equal(qModel4.shuffleOptions, false);
+  assert.equal(qModel4.options[1].correct, true);
+  assert.ok(qModel4.analysis.includes('OR元素'));
+  const qModel5 = byId.get('model-005');
+  assert.equal(qModel5.type, 'essay');
+  assert.ok(qModel5.prompt.includes('media/model-cullface-left.png'));
+  assert.ok(qModel5.prompt.includes('media/model-cullface-right.png'));
+  assert.ok(qModel5.reference.includes('cullface'));
+
+  const qFont1 = byId.get('font-001');
+  assert.equal(qFont1.options[0].correct, true);
+  assert.ok(qFont1.options[0].text.includes('"minecraft:special"'));
+  assert.ok(qFont1.prompt.includes('e000.hex'));
+  const qFont2 = byId.get('font-002');
+  assert.equal(qFont2.options[3].correct, true);
+  assert.equal(qFont2.options[3].text, '`8`');
+  const qFont3 = byId.get('font-003');
+  assert.equal(qFont3.options[2].correct, true);
+  assert.equal(qFont3.options[2].text, '`00100100`');
+  const qFont4 = byId.get('font-004');
+  assert.equal(qFont4.type, 'essay');
+  assert.ok(qFont4.prompt.includes('media/font-arrows.png'));
+  assert.ok(qFont4.reference.includes('"chars"'));
+  assert.ok(qFont4.reference.includes('\\ue001'));
+  assert.ok(qFont4.reference.includes('透明部分会被自动剔除'));
+
+  const qSound1 = byId.get('sound-001');
+  assert.equal(qSound1.options[3].correct, true);
+  assert.equal(qSound1.options[3].text, '该声音事件不合法');
+  const qSound2 = byId.get('sound-002');
+  assert.equal(qSound2.type, 'essay');
+  assert.ok(qSound2.prompt.includes('playsound minecraft:ambient.cave player @a 0 0 0 5 1'));
+  assert.ok(qSound2.analysis.includes('702.64'));
+  assert.ok(qSound2.analysis.includes('补偿音量'));
+  assert.ok(qSound2.reference.includes('playsound minecraft:ambient.cave player @a 0 0 0 43.92 1'));
+  assert.ok(qSound2.reference.includes('execute at @a playsound minecraft:ambient.cave player @s 0 0 0 5 1'));
+
+  const qFunc1 = byId.get('func-001');
+  assert.equal(qFunc1.options[3].correct, true);
+  assert.equal(qFunc1.options[3].text, '没有运行结果');
+  const qFunc2 = byId.get('func-002');
+  assert.equal(qFunc2.options[1].correct, true);
+  assert.equal(qFunc2.options[1].text, '`62`');
+  const qFunc3 = byId.get('func-003');
+  assert.equal(qFunc3.type, 'essay');
+  assert.ok(qFunc3.prompt.includes('minecraft:rank_high'));
+  assert.ok(qFunc3.reference.includes('返回值为 `7`'));
+  assert.ok(qFunc3.reference.includes('\\lfloor'));
+  assert.ok(qFunc3.reference.includes('\\rfloor'));
+
+  const qAdv1 = byId.get('adv-001');
+  assert.equal(qAdv1.options[1].correct, true);
+  assert.ok(qAdv1.analysis.includes('minecraft:tick'));
+  const qAdv2 = byId.get('adv-002');
+  assert.equal(qAdv2.type, 'essay');
+  assert.ok(qAdv2.reference.includes('item.minecraft.elevator_screen'));
+  assert.ok(qAdv2.reference.includes('minecraft:ghast_spawn_egg'));
+  assert.ok(qAdv2.reference.includes('minecraft:custom_data'));
+
+  const qRecipe1 = byId.get('recipe-001');
+  assert.equal(qRecipe1.options[1].correct, true);
+  assert.ok(qRecipe1.options[1].text.includes('{"item_model":"custom:apple"}'));
+  assert.ok(qRecipe1.analysis.includes('需要将SNBT转换为JSON'));
+
+  const qEnchant1 = byId.get('enchant-001');
+  assert.equal(qEnchant1.type, 'essay');
+  assert.ok(qEnchant1.prompt.includes('"block_experience"'));
+  assert.ok(qEnchant1.analysis.includes('lookup') && qEnchant1.analysis.includes('clamped'));
+  assert.ok(qEnchant1.reference.includes('\\begin{cases}'));
+  assert.ok(qEnchant1.reference.includes('1.5+0.5n'));
+  assert.ok(qEnchant1.reference.includes('n \\ge 18'));
+
+  const qMisc1 = byId.get('misc-001');
+  assert.equal(qMisc1.options[0].correct, true);
+  const qMisc2 = byId.get('misc-002');
+  assert.equal(qMisc2.options[2].correct, true);
+  assert.equal(qMisc2.options[2].text, '`/time set 13000`');
+  const qMisc3 = byId.get('misc-003');
+  assert.equal(qMisc3.shuffleOptions, false);
+  assert.equal(qMisc3.options[0].correct, true);
+  assert.ok(qMisc3.analysis.includes('19200'));
+  assert.ok(qMisc3.analysis.includes('迁移说明'));
+  const qMisc4 = byId.get('misc-004');
+  assert.equal(qMisc4.type, 'essay');
+  assert.ok(qMisc4.reference.includes('damage @s 11 redemption:curse by @n[type=arrow] from @n[type=illusioner]'));
+  assert.ok(qMisc4.reference.includes('"scaling": "always"'));
+  const qMisc5 = byId.get('misc-005');
+  assert.equal(qMisc5.type, 'essay');
+  assert.ok(qMisc5.reference.includes('/time set 6000'));
+  assert.ok(qMisc5.reference.includes('/gamerule advance_time false'));
+  assert.ok(qMisc5.analysis.includes('DayTime / 24000'));
+
+  const qWorldgen1 = byId.get('worldgen-001');
+  assert.equal(qWorldgen1.options[2].correct, true);
+  assert.ok(qWorldgen1.analysis.includes('/place template'));
+  const qWorldgen2 = byId.get('worldgen-002');
+  assert.equal(qWorldgen2.shuffleOptions, false);
+  assert.equal(qWorldgen2.options[3].correct, true);
+  assert.ok(qWorldgen2.analysis.includes('media/worldgen-references.png'));
+  const qWorldgen3 = byId.get('worldgen-003');
+  assert.equal(qWorldgen3.shuffleOptions, false);
+  assert.equal(qWorldgen3.options[2].correct, true);
+  assert.ok(qWorldgen3.analysis.includes('\\begin{pmatrix}'));
+  assert.ok(qWorldgen3.analysis.includes('C项的矩阵与题设的矩阵一致'));
+  const qWorldgen4 = byId.get('worldgen-004');
+  assert.equal(qWorldgen4.type, 'essay');
+  assert.ok(qWorldgen4.prompt.includes('backrooms:ambient.level0'));
+  assert.ok(qWorldgen4.reference.includes('服务端注册表'));
 });

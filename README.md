@@ -1,6 +1,6 @@
 # Minecraft 原版开发题库
 
-本仓库正在把原有的 Typst 书面题库演进为**公开 Markdown 题库 + 纯静态练习站**。目前已按原《习题册》划分出 19 个章节，并完成前八章的迁移：绪论 74 题、坐标 31 题、UUID与目标选择器 1 题、NBT格式 2 题、文本组件与聊天类型 5 题、存档格式 11 题、记分板 2 题、命令/execute 6 题，合计 132 题（105 道单选、27 道简答）。其余章节待迁移，原有 Typst 文件仍保留在仓库里。当前已录入的题目暂未启用数据随机。
+本仓库已把原有的 Typst 书面题库整理为**公开 Markdown 题库 + 纯静态练习站**，按原《习题册》划分出 19 个章节并录入 160 道题（谓词章在原书中暂无题目）：绪论 74 题、坐标 31 题、UUID与目标选择器 1 题、NBT格式 2 题、文本组件与聊天类型 5 题、存档格式 11 题、记分板 2 题、命令/execute 6 题、纹理 1 题、模型 5 题、字体 4 题、声音 2 题、函数 3 题、进度 2 题、配方 1 题、魔咒 1 题、杂项游戏内容定义格式 5 题、自定义世界生成 4 题；其中单选题 123 道、简答题 37 道。原有 Typst 文件仍保留在仓库里。当前已录入的题目暂未启用数据随机；选择题的选项仍按题意逐题控制是否随机重排。
 
 练习站位于 [`web/`](web/)，可以：
 
@@ -34,6 +34,16 @@ npm run preview
 - 已迁移的存档格式题目：[`web/content/chapters/world-save-format/`](web/content/chapters/world-save-format/)
 - 已迁移的记分板题目：[`web/content/chapters/scoreboard/`](web/content/chapters/scoreboard/)
 - 已迁移的命令/execute 题目：[`web/content/chapters/execute/`](web/content/chapters/execute/)
+- 已迁移的纹理题目：[`web/content/chapters/textures/`](web/content/chapters/textures/)
+- 已迁移的模型题目：[`web/content/chapters/models/`](web/content/chapters/models/)
+- 已迁移的字体题目：[`web/content/chapters/fonts/`](web/content/chapters/fonts/)
+- 已迁移的声音题目：[`web/content/chapters/sounds/`](web/content/chapters/sounds/)
+- 已迁移的函数题目：[`web/content/chapters/functions/`](web/content/chapters/functions/)
+- 已迁移的进度题目：[`web/content/chapters/advancements/`](web/content/chapters/advancements/)
+- 已迁移的配方题目：[`web/content/chapters/recipes/`](web/content/chapters/recipes/)
+- 已迁移的魔咒题目：[`web/content/chapters/enchantments/`](web/content/chapters/enchantments/)
+- 已迁移的杂项游戏内容定义格式题目：[`web/content/chapters/misc-content-formats/`](web/content/chapters/misc-content-formats/)
+- 已迁移的自定义世界生成题目：[`web/content/chapters/world-generation/`](web/content/chapters/world-generation/)
 - 章节划分与顺序：[`web/content/course.yml`](web/content/course.yml)
 
 部署到 GitHub Pages 时，在仓库 **Settings → Pages** 将 **Source** 设为 **GitHub Actions**；推送到 `main` 后工作流会构建 `web/dist` 并部署。
