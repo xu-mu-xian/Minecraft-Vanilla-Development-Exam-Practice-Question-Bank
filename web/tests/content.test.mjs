@@ -10,7 +10,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const bank = JSON.parse(await readFile(path.join(root, 'dist', 'data', 'bank.json'), 'utf8'));
 const intro = bank.questions.filter((question) => question.chapter === 'introduction');
 const coordinates = bank.questions.filter((question) => question.chapter === 'coordinates');
-const migrated = [...intro, ...coordinates];
+const uuidSelector = bank.questions.filter((question) => question.chapter === 'uuid-and-selectors');
+const nbtFormat = bank.questions.filter((question) => question.chapter === 'nbt-format');
+const migrated = [...intro, ...coordinates, ...uuidSelector, ...nbtFormat];
 const byId = new Map(migrated.map((question) => [question.id, question]));
 const single = migrated.filter((question) => question.type === 'single');
 const essay = migrated.filter((question) => question.type === 'essay');
@@ -20,14 +22,15 @@ const FIXED_ORDER_IDS = [
   'intro-001', 'intro-016', 'intro-023', 'intro-030', 'intro-039', 'intro-041', 'intro-045',
   'intro-046', 'intro-047', 'intro-053', 'intro-054', 'intro-055', 'intro-060',
   'coord-006', 'coord-010', 'coord-015', 'coord-017', 'coord-026',
+  'nbt-002',
 ];
 
-test('按原书划分出 19 个章节，已完成绪论与坐标两章共 105 题的迁移', () => {
+test('按原书划分出 19 个章节，已完成前四章共 108 题的迁移', () => {
   assert.equal(bank.schemaVersion, 1);
   assert.deepEqual(bank.stats, {
     chapters: 19,
-    questions: 105,
-    byType: { single: 88, multiple: 0, true_false: 0, essay: 17 },
+    questions: 108,
+    byType: { single: 91, multiple: 0, true_false: 0, essay: 17 },
   });
   assert.deepEqual(bank.course.chapters.map((chapter) => chapter.id), [
     'introduction', 'coordinates', 'uuid-and-selectors', 'nbt-format',
@@ -37,13 +40,17 @@ test('按原书划分出 19 个章节，已完成绪论与坐标两章共 105 �
   ]);
   assert.equal(bank.course.chapters[0].title, '绪论');
   assert.equal(bank.course.chapters[1].title, '坐标');
+  assert.equal(bank.course.chapters[2].title, 'UUID与目标选择器');
+  assert.equal(bank.course.chapters[3].title, 'NBT格式');
   assert.equal(intro.length, 74);
   assert.deepEqual(intro.map((question) => question.id), Array.from({ length: 74 }, (_, index) => `intro-${String(index + 1).padStart(3, '0')}`));
   assert.equal(coordinates.length, 31);
   assert.deepEqual(coordinates.map((question) => question.id), Array.from({ length: 31 }, (_, index) => `coord-${String(index + 1).padStart(3, '0')}`));
-  assert.ok(bank.questions.every((question) => ['introduction', 'coordinates'].includes(question.chapter)));
+  assert.deepEqual(uuidSelector.map((question) => question.id), ['uuid-001']);
+  assert.deepEqual(nbtFormat.map((question) => question.id), ['nbt-001', 'nbt-002']);
+  assert.ok(bank.questions.every((question) => ['introduction', 'coordinates', 'uuid-and-selectors', 'nbt-format'].includes(question.chapter)));
   assert.deepEqual(Object.keys(bank.stats.byType), ['single', 'multiple', 'true_false', 'essay']);
-  assert.deepEqual({ single: single.length, essay: essay.length, other: migrated.length - single.length - essay.length }, { single: 88, essay: 17, other: 0 });
+  assert.deepEqual({ single: single.length, essay: essay.length, other: migrated.length - single.length - essay.length }, { single: 91, essay: 17, other: 0 });
 });
 
 test('已迁移题目均未启用数据随机，题干、解析与原书录入内容保持固定', () => {
@@ -80,9 +87,9 @@ test('只有顺序有语义的题目固定选项，其余静态单选题随种�
     const expected = !FIXED_ORDER_IDS.includes(question.id);
     assert.equal(question.shuffleOptions, expected, `${question.id} 的选项随机设置不符合预期`);
   }
-  assert.equal(single.filter((question) => question.shuffleOptions).length, 70);
+  assert.equal(single.filter((question) => question.shuffleOptions).length, 72);
 
-  for (const id of ['intro-001', 'coord-006', 'coord-010', 'coord-015', 'coord-017', 'coord-026']) {
+  for (const id of ['intro-001', 'coord-006', 'coord-010', 'coord-015', 'coord-017', 'coord-026', 'nbt-002']) {
     const fixed = byId.get(id);
     const fixedExpected = fixed.options.map((option) => option.text);
     for (const seed of ['order-a', 'order-b', 'order-c']) {
@@ -91,7 +98,7 @@ test('只有顺序有语义的题目固定选项，其余静态单选题随种�
     }
   }
 
-  for (const id of ['intro-002', 'intro-019', 'intro-042', 'intro-061', 'coord-002', 'coord-019', 'coord-022']) {
+  for (const id of ['intro-002', 'intro-019', 'intro-042', 'intro-061', 'coord-002', 'coord-019', 'coord-022', 'uuid-001', 'nbt-001']) {
     const question = byId.get(id);
     const expectedOrder = instantiateQuestion(question, { generators, seed: 'order-a' }).options.map((option) => option.text);
     const correct = question.options.find((option) => option.correct).text;
@@ -158,4 +165,25 @@ test('迁移内容保留题干、选项、解析与参考答案的关键部分',
   const qCoord31 = byId.get('coord-031');
   assert.ok(qCoord31.reference.includes('clone ~ ~ ~ ~20 ~6 ~54 ~88 ~ ~'));
   assert.ok(qCoord31.reference.includes('648 < 65536'));
+
+  const qUuid1 = byId.get('uuid-001');
+  assert.equal(qUuid1.options.length, 4);
+  assert.equal(qUuid1.options[1].text, '`@a[advancements={story/form_obsidian=true}]`');
+  assert.equal(qUuid1.options[1].correct, true);
+  assert.ok(qUuid1.analysis.includes('冰桶挑战'));
+  assert.ok(qUuid1.analysis.includes('不一定正在物品栏中拥有黑曜石'));
+
+  const qNbt1 = byId.get('nbt-001');
+  assert.equal(qNbt1.options[0].text, '5');
+  assert.equal(qNbt1.options[0].correct, true);
+  assert.ok(qNbt1.prompt.includes('scores（list）'));
+  assert.ok(qNbt1.prompt.includes('execute store result score <score> run data get storage minecraft:game scores[2][1]'));
+  assert.ok(qNbt1.analysis.includes('第2个元素`[I;-67,5,-300,0]`'));
+
+  const qNbt2 = byId.get('nbt-002');
+  assert.equal(qNbt2.shuffleOptions, false, '第 2 题解析按字母 B 引用选项，应保持原顺序');
+  assert.equal(qNbt2.options[1].text, '`#column1 row.2`');
+  assert.equal(qNbt2.options[1].correct, true);
+  assert.ok(qNbt2.analysis.includes('| `[row.2]` | -67 | 5 | -300 | 0 |'));
+  assert.ok(qNbt2.analysis.includes('故B项符合要求'));
 });

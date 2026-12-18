@@ -1,6 +1,6 @@
 # Minecraft 原版开发题库
 
-本仓库正在把原有的 Typst 书面题库演进为**公开 Markdown 题库 + 纯静态练习站**。目前已按原《习题册》划分出 19 个章节，并完成**绪论**与**坐标**两章的迁移：绪论 74 题（61 道单选、13 道简答），坐标 31 题（27 道单选、4 道简答），合计 105 题。其余章节待迁移，原有 Typst 文件仍保留在仓库里。当前已录入的题目暂未启用数据随机。
+本仓库正在把原有的 Typst 书面题库演进为**公开 Markdown 题库 + 纯静态练习站**。目前已按原《习题册》划分出 19 个章节，并完成前四章的迁移：绪论 74 题、坐标 31 题、UUID与目标选择器 1 题、NBT格式 2 题，合计 108 题（91 道单选、17 道简答）。其余章节待迁移，原有 Typst 文件仍保留在仓库里。当前已录入的题目暂未启用数据随机。
 
 练习站位于 [`web/`](web/)，可以：
 
@@ -28,6 +28,8 @@ npm run preview
 - GitHub Pages 部署工作流：[`.github/workflows/pages.yml`](.github/workflows/pages.yml)
 - 已迁移的绪论题目：[`web/content/chapters/introduction/`](web/content/chapters/introduction/)
 - 已迁移的坐标题目：[`web/content/chapters/coordinates/`](web/content/chapters/coordinates/)
+- 已迁移的 UUID与目标选择器题目：[`web/content/chapters/uuid-and-selectors/`](web/content/chapters/uuid-and-selectors/)
+- 已迁移的 NBT格式题目：[`web/content/chapters/nbt-format/`](web/content/chapters/nbt-format/)
 - 章节划分与顺序：[`web/content/course.yml`](web/content/course.yml)
 
 部署到 GitHub Pages 时，在仓库 **Settings → Pages** 将 **Source** 设为 **GitHub Actions**；推送到 `main` 后工作流会构建 `web/dist` 并部署。
