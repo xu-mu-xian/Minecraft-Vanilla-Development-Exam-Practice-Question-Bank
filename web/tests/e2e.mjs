@@ -156,15 +156,17 @@ async function run() {
     check((await bodyText(page, '#hero-heading')).includes('把题做一遍'), '首页主标题没有显示');
     check((await page.locator('.chapter-card').count()) === 19, '首页应该渲染 19 个章节');
     const statsBefore = squash(await bodyText(page, '.stat-strip'));
-    check(statsBefore.includes('108道可练习题') && statsBefore.includes('19个章节') && statsBefore.includes('2种题型'), '首页概况统计不正确');
-    check(statsBefore.includes('0/108本机已答·答对0'), '初始进度应为 0');
+    check(statsBefore.includes('113道可练习题') && statsBefore.includes('19个章节') && statsBefore.includes('2种题型'), '首页概况统计不正确');
+    check(statsBefore.includes('0/113本机已答·答对0'), '初始进度应为 0');
     check(compact(await page.locator('.chapter-card').first().innerText()).includes('可练习'), '已录入章节应显示“可练习”');
     check(compact(await page.locator('.chapter-card').nth(1).innerText()).includes('坐标'), '第二章应为坐标');
     check(compact(await page.locator('.chapter-card').nth(1).innerText()).includes('可练习'), '坐标章节应显示“可练习”');
     check(compact(await page.locator('.chapter-card').nth(2).innerText()).includes('可练习'), 'UUID与目标选择器章节应显示“可练习”');
     check(compact(await page.locator('.chapter-card').nth(3).innerText()).includes('NBT格式'), '第四章应为 NBT 格式');
     check(compact(await page.locator('.chapter-card').nth(3).innerText()).includes('可练习'), 'NBT格式章节应显示“可练习”');
-    check((await page.locator('.chapter-card').nth(4).locator('text=题目待迁移').count()) > 0, '未录入章节应显示“题目待迁移”');
+    check(compact(await page.locator('.chapter-card').nth(4).innerText()).includes('文本组件与聊天类型'), '第五章应为文本组件与聊天类型');
+    check(compact(await page.locator('.chapter-card').nth(4).innerText()).includes('可练习'), '文本组件与聊天类型章节应显示“可练习”');
+    check((await page.locator('.chapter-card').nth(5).locator('text=题目待迁移').count()) > 0, '未录入章节应显示“题目待迁移”');
     check((await page.locator('#clear-progress').isDisabled()), '没有进度时清除按钮应禁用');
     await page.screenshot({ path: path.join(artifactsDir, 'e2e-home.png'), fullPage: true });
     console.log('✓ 首页与 19 个章节目录显示正常');
@@ -301,14 +303,14 @@ async function run() {
     await page.locator('a.back-link').click();
     await page.locator('#hero-heading').waitFor();
     const statsFull = squash(await bodyText(page, '.stat-strip'));
-    check(statsFull.includes('3/108本机已答·答对2'), '首页总进度应为 3 / 108、答对 2');
+    check(statsFull.includes('3/113本机已答·答对2'), '首页总进度应为 3 / 113、答对 2');
     let dialogMessage = '';
     page.once('dialog', async (dialog) => {
       dialogMessage = dialog.message();
       await dialog.accept();
     });
     await page.locator('#clear-progress').click();
-    await page.waitForFunction(() => document.querySelector('.stat-strip')?.textContent.includes('0 / 108'));
+    await page.waitForFunction(() => document.querySelector('.stat-strip')?.textContent.includes('0 / 113'));
     check(dialogMessage.includes('确定清除本机保存的全部作答记录吗'), '清除进度前应弹出确认对话框');
     check((await readProgress(page)) === null, '清除后 localStorage 中不应再有进度');
     check(await page.locator('#clear-progress').isDisabled(), '清除后按钮应禁用');
@@ -322,7 +324,7 @@ async function run() {
     await page.goto(`${baseUrl}#/practice/nbt-format`);
     await waitForQuestion(page, 'nbt-001');
     check(compact(await bodyText(page, '.toolbar-line')).includes('第1/2题'), 'NBT格式章节应显示 2 题');
-    await page.goto(`${baseUrl}#/practice/text-components-and-chat-types`);
+    await page.goto(`${baseUrl}#/practice/world-save-format`);
     await page.locator('.center-card').waitFor();
     check((await bodyText(page, '.center-card')).includes('这一章目前还没有题目'), '空章节应显示空状态');
     await page.goto(`${baseUrl}#/does-not-exist`);

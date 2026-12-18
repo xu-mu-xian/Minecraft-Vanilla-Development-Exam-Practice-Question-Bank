@@ -12,7 +12,8 @@ const intro = bank.questions.filter((question) => question.chapter === 'introduc
 const coordinates = bank.questions.filter((question) => question.chapter === 'coordinates');
 const uuidSelector = bank.questions.filter((question) => question.chapter === 'uuid-and-selectors');
 const nbtFormat = bank.questions.filter((question) => question.chapter === 'nbt-format');
-const migrated = [...intro, ...coordinates, ...uuidSelector, ...nbtFormat];
+const textComponents = bank.questions.filter((question) => question.chapter === 'text-components-and-chat-types');
+const migrated = [...intro, ...coordinates, ...uuidSelector, ...nbtFormat, ...textComponents];
 const byId = new Map(migrated.map((question) => [question.id, question]));
 const single = migrated.filter((question) => question.type === 'single');
 const essay = migrated.filter((question) => question.type === 'essay');
@@ -22,15 +23,15 @@ const FIXED_ORDER_IDS = [
   'intro-001', 'intro-016', 'intro-023', 'intro-030', 'intro-039', 'intro-041', 'intro-045',
   'intro-046', 'intro-047', 'intro-053', 'intro-054', 'intro-055', 'intro-060',
   'coord-006', 'coord-010', 'coord-015', 'coord-017', 'coord-026',
-  'nbt-002',
+  'nbt-002', 'text-002', 'text-004',
 ];
 
-test('按原书划分出 19 个章节，已完成前四章共 108 题的迁移', () => {
+test('按原书划分出 19 个章节，已完成前五章共 113 题的迁移', () => {
   assert.equal(bank.schemaVersion, 1);
   assert.deepEqual(bank.stats, {
     chapters: 19,
-    questions: 108,
-    byType: { single: 91, multiple: 0, true_false: 0, essay: 17 },
+    questions: 113,
+    byType: { single: 95, multiple: 0, true_false: 0, essay: 18 },
   });
   assert.deepEqual(bank.course.chapters.map((chapter) => chapter.id), [
     'introduction', 'coordinates', 'uuid-and-selectors', 'nbt-format',
@@ -42,15 +43,17 @@ test('按原书划分出 19 个章节，已完成前四章共 108 题的迁移',
   assert.equal(bank.course.chapters[1].title, '坐标');
   assert.equal(bank.course.chapters[2].title, 'UUID与目标选择器');
   assert.equal(bank.course.chapters[3].title, 'NBT格式');
+  assert.equal(bank.course.chapters[4].title, '文本组件与聊天类型');
   assert.equal(intro.length, 74);
   assert.deepEqual(intro.map((question) => question.id), Array.from({ length: 74 }, (_, index) => `intro-${String(index + 1).padStart(3, '0')}`));
   assert.equal(coordinates.length, 31);
   assert.deepEqual(coordinates.map((question) => question.id), Array.from({ length: 31 }, (_, index) => `coord-${String(index + 1).padStart(3, '0')}`));
   assert.deepEqual(uuidSelector.map((question) => question.id), ['uuid-001']);
   assert.deepEqual(nbtFormat.map((question) => question.id), ['nbt-001', 'nbt-002']);
-  assert.ok(bank.questions.every((question) => ['introduction', 'coordinates', 'uuid-and-selectors', 'nbt-format'].includes(question.chapter)));
+  assert.deepEqual(textComponents.map((question) => question.id), ['text-001', 'text-002', 'text-003', 'text-004', 'text-005']);
+  assert.ok(bank.questions.every((question) => ['introduction', 'coordinates', 'uuid-and-selectors', 'nbt-format', 'text-components-and-chat-types'].includes(question.chapter)));
   assert.deepEqual(Object.keys(bank.stats.byType), ['single', 'multiple', 'true_false', 'essay']);
-  assert.deepEqual({ single: single.length, essay: essay.length, other: migrated.length - single.length - essay.length }, { single: 91, essay: 17, other: 0 });
+  assert.deepEqual({ single: single.length, essay: essay.length, other: migrated.length - single.length - essay.length }, { single: 95, essay: 18, other: 0 });
 });
 
 test('已迁移题目均未启用数据随机，题干、解析与原书录入内容保持固定', () => {
@@ -87,9 +90,9 @@ test('只有顺序有语义的题目固定选项，其余静态单选题随种�
     const expected = !FIXED_ORDER_IDS.includes(question.id);
     assert.equal(question.shuffleOptions, expected, `${question.id} 的选项随机设置不符合预期`);
   }
-  assert.equal(single.filter((question) => question.shuffleOptions).length, 72);
+  assert.equal(single.filter((question) => question.shuffleOptions).length, 74);
 
-  for (const id of ['intro-001', 'coord-006', 'coord-010', 'coord-015', 'coord-017', 'coord-026', 'nbt-002']) {
+  for (const id of ['intro-001', 'coord-006', 'coord-010', 'coord-015', 'coord-017', 'coord-026', 'nbt-002', 'text-002', 'text-004']) {
     const fixed = byId.get(id);
     const fixedExpected = fixed.options.map((option) => option.text);
     for (const seed of ['order-a', 'order-b', 'order-c']) {
@@ -98,7 +101,7 @@ test('只有顺序有语义的题目固定选项，其余静态单选题随种�
     }
   }
 
-  for (const id of ['intro-002', 'intro-019', 'intro-042', 'intro-061', 'coord-002', 'coord-019', 'coord-022', 'uuid-001', 'nbt-001']) {
+  for (const id of ['intro-002', 'intro-019', 'intro-042', 'intro-061', 'coord-002', 'coord-019', 'coord-022', 'uuid-001', 'nbt-001', 'text-001', 'text-003']) {
     const question = byId.get(id);
     const expectedOrder = instantiateQuestion(question, { generators, seed: 'order-a' }).options.map((option) => option.text);
     const correct = question.options.find((option) => option.correct).text;
@@ -186,4 +189,29 @@ test('迁移内容保留题干、选项、解析与参考答案的关键部分',
   assert.equal(qNbt2.options[1].correct, true);
   assert.ok(qNbt2.analysis.includes('| `[row.2]` | -67 | 5 | -300 | 0 |'));
   assert.ok(qNbt2.analysis.includes('故B项符合要求'));
+
+  const qText1 = byId.get('text-001');
+  assert.equal(qText1.type, 'single');
+  assert.equal(qText1.options[3].correct, true);
+  assert.ok(qText1.options[0].text.includes('\\n') && qText1.options[0].text.includes('换行'));
+  assert.ok(qText1.analysis.includes('`%1$s`'));
+  const qText2 = byId.get('text-002');
+  assert.equal(qText2.options[1].correct, true);
+  assert.equal(qText2.options[1].text, '`§c1§r | §62§r | §e3§r | §a4`');
+  assert.ok(qText2.prompt.includes('["",{"text":"1","color":"red"}'));
+  assert.ok(qText2.analysis.includes('故A项错误') && qText2.analysis.includes('D项不符合要求'));
+  const qText3 = byId.get('text-003');
+  assert.equal(qText3.options[1].correct, true);
+  assert.equal(qText3.options[1].text, '命令执行者说出所有实体的名字');
+  assert.ok(qText3.analysis.includes('目标选择器可以被解析'));
+  const qText4 = byId.get('text-004');
+  assert.equal(qText4.options[3].correct, true);
+  assert.ok(qText4.analysis.includes('`[@]* * *`'));
+  assert.ok(qText4.analysis.includes('第一个 `*` 是命令 `/me` 返回内容的前缀'));
+  const qText5 = byId.get('text-005');
+  assert.equal(qText5.type, 'essay');
+  assert.ok(qText5.prompt.includes('灰色且倾斜的文本'));
+  assert.ok(qText5.prompt.includes('`[Mu_xian] Datapack is loaded.`'));
+  assert.ok(qText5.reference.includes('`/say Datapack is loaded.`'));
+  assert.ok(qText5.reference.includes('`/teammsg Datapack is loaded.`'));
 });
