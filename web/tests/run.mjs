@@ -3,4 +3,5 @@
 await import('./random.test.mjs');
 await import('./engine.test.mjs');
 await import('./progress.test.mjs');
+await import('./modes.test.mjs');
 await import('./content.test.mjs');

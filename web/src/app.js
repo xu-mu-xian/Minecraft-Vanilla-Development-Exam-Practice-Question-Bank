@@ -10,6 +10,14 @@ import {
   summarizeChapter,
 } from './core/progress.js';
 import { escapeHtml as esc } from './core/random.js';
+import {
+  EXAM_RULES,
+  RANDOM_RULES,
+  buildRandomHash,
+  drawExam,
+  drawRandom,
+  normalizeRandomRequest,
+} from './core/modes.js';
 import { renderMarkdown } from './markdown.js';
 import { FEATURED_FUNCTION } from './featured-function.js';
 
@@ -25,6 +33,7 @@ const STATUS_TEXT = { correct: '已答对', incorrect: '已答错', ungraded: '�
 const ACCENTS = ['green', 'ochre', 'blue', 'plum'];
 const DEFAULT_SITE_TITLE = '徐木弦 Minecraft 原版技术性开发教程 ● 题库网站';
 const TUTORIAL_URL = 'https://github.com/xu-mu-xian/Minecraft-Vanilla-Techincal-Development-Tutorial';
+const EXAM_ATTEMPTS_KEY = 'mcvd-practice-exam-attempts-v1';
 
 const appRoot = document.querySelector('#app');
 
@@ -34,6 +43,7 @@ let progressStore = null;
 let progress = createEmptyProgress();
 let session = null;
 let toastTimer = null;
+let examAttempts = loadExamAttempts();
 
 function siteName() {
   return bank?.course.title || DEFAULT_SITE_TITLE;
@@ -115,6 +125,72 @@ function notify(message, tone = 'info') {
   }, 4600);
 }
 
+function emptyExamAttempts() {
+  return { version: 1, attempts: {} };
+}
+
+function loadExamAttempts() {
+  try {
+    const raw = window.localStorage.getItem(EXAM_ATTEMPTS_KEY);
+    if (!raw) {
+      return emptyExamAttempts();
+    }
+    const parsed = JSON.parse(raw);
+    if (!parsed || parsed.version !== 1 || typeof parsed.attempts !== 'object' || parsed.attempts === null) {
+      return emptyExamAttempts();
+    }
+    const attempts = {};
+    for (const [scope, attempt] of Object.entries(parsed.attempts)) {
+      if (!attempt || typeof attempt !== 'object' || typeof attempt.responses !== 'object' || attempt.responses === null) {
+        continue;
+      }
+      const responses = {};
+      for (const [questionId, response] of Object.entries(attempt.responses)) {
+        if (!response || typeof response !== 'object') {
+          continue;
+        }
+        responses[questionId] = {
+          selected: Array.isArray(response.selected) ? response.selected.filter((label) => typeof label === 'string') : [],
+          answer: typeof response.answer === 'string' ? response.answer : '',
+        };
+      }
+      attempts[scope] = { submitted: Boolean(attempt.submitted), responses };
+    }
+    return { version: 1, attempts };
+  } catch {
+    return emptyExamAttempts();
+  }
+}
+
+function saveExamAttempts() {
+  try {
+    window.localStorage.setItem(EXAM_ATTEMPTS_KEY, JSON.stringify(examAttempts));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function ensureExamAttempt(scope) {
+  if (!Object.hasOwn(examAttempts.attempts, scope)) {
+    examAttempts.attempts[scope] = { submitted: false, responses: {} };
+  }
+  return examAttempts.attempts[scope];
+}
+
+function clearExamAttempts() {
+  examAttempts = emptyExamAttempts();
+  try {
+    window.localStorage.removeItem(EXAM_ATTEMPTS_KEY);
+  } catch {
+    // Local storage may be unavailable; nothing else to clean up.
+  }
+}
+
+function hasAnyRecords() {
+  return Object.values(progress.chapters ?? {}).some((entry) => Array.isArray(entry.questions) && entry.questions.length > 0);
+}
+
 function chapterQuestions(chapterId) {
   return bank.questions.filter((question) => question.chapter === chapterId);
 }
@@ -127,11 +203,11 @@ function itemQuestions(item) {
   return item.questionIds.map((id) => questionById.get(id)).filter(Boolean);
 }
 
-function summarizeItem(item) {
+function summarizeItem(item, scope = item.chapter) {
   const questions = itemQuestions(item);
   const states = questions.map((question) => ({
     question,
-    record: activeRecord(progress, item.chapter, question),
+    record: activeRecord(progress, scope, question),
   }));
   const answered = states.filter((state) => state.record).length;
   const correct = states.filter((state) => state.record?.status === 'correct').length;
@@ -183,11 +259,32 @@ function practiceHash(chapterId, seed) {
   return `#/practice/${encodeURIComponent(chapterId)}?seed=${encodeURIComponent(seed)}`;
 }
 
+function examHash(seed) {
+  return `#/exam?seed=${encodeURIComponent(seed)}`;
+}
+
+function randomHash(seed, choiceSlots = null, essayCount = null) {
+  return buildRandomHash(seed, choiceSlots, essayCount);
+}
+
 function parseRoute(hash) {
   const raw = String(hash ?? '').replace(/^#/, '');
   const [pathPart, queryPart = ''] = raw.split('?');
   if (pathPart === '' || pathPart === '/') {
     return { name: 'home' };
+  }
+  const params = new URLSearchParams(queryPart);
+  const seed = (params.get('seed') ?? '').trim().slice(0, 64);
+  if (/^\/exam\/?$/.test(pathPart)) {
+    return { name: 'exam', seed };
+  }
+  if (/^\/random\/?$/.test(pathPart)) {
+    return {
+      name: 'random',
+      seed,
+      choice: params.get('choice'),
+      essay: params.get('essay'),
+    };
   }
   const match = pathPart.match(/^\/practice\/([^/]+)\/?$/);
   if (!match) {
@@ -199,8 +296,6 @@ function parseRoute(hash) {
   } catch {
     return { name: 'notFound' };
   }
-  const params = new URLSearchParams(queryPart);
-  const seed = (params.get('seed') ?? '').trim().slice(0, 64);
   return { name: 'practice', chapterId, seed };
 }
 
@@ -208,7 +303,14 @@ function replacePracticeHash() {
   if (!session) {
     return;
   }
-  const hash = practiceHash(session.chapterId, session.seed);
+  let hash;
+  if (session.mode === 'exam') {
+    hash = examHash(session.seed);
+  } else if (session.mode === 'random') {
+    hash = randomHash(session.seed, session.request?.choiceSlots ?? null, session.request?.essayCount ?? null);
+  } else {
+    hash = practiceHash(session.chapterId, session.seed);
+  }
   if (window.location.hash === hash) {
     return;
   }
@@ -287,6 +389,7 @@ function handleClearProgress() {
     return;
   }
   progress = createEmptyProgress();
+  clearExamAttempts();
   renderHome();
   notify('已清除本机进度。', 'success');
 }
@@ -296,6 +399,44 @@ function scrollToChapters() {
     behavior: prefersReducedMotion() ? 'auto' : 'smooth',
     block: 'start',
   });
+}
+
+function renderModeError(kind, message) {
+  setTitle('无法开始');
+  appRoot.innerHTML = frame(`
+    <section class="center-card">
+      <a class="back-link" href="#/">← 返回模式选择</a>
+      <p class="eyebrow">${kind === 'exam' ? 'EXAM' : 'RANDOM DROP'} · ERROR</p>
+      <h1>无法生成这一组题目</h1>
+      <p class="lead">${esc(message)}</p>
+      <div class="center-actions">
+        <a class="button primary" href="#/">重新选择模式</a>
+      </div>
+    </section>
+  `);
+}
+
+function showHomeFormError(message) {
+  const errorBox = appRoot.querySelector('#random-error');
+  if (errorBox) {
+    errorBox.textContent = message;
+    errorBox.hidden = false;
+  }
+}
+
+function handleRandomFormSubmit(event) {
+  event.preventDefault();
+  const choiceInput = appRoot.querySelector('#random-choice');
+  const essayInput = appRoot.querySelector('#random-essay');
+  const choice = choiceInput?.value ?? '';
+  const essay = essayInput?.value ?? '';
+  const request = normalizeRandomRequest(choice, essay);
+  if (request.error) {
+    showHomeFormError(request.error);
+    (choiceInput?.value.trim() === '' ? essayInput : choiceInput)?.focus();
+    return;
+  }
+  window.location.hash = randomHash(makeSeed(), request.choiceSlots, request.essayCount);
 }
 
 function renderHome() {
@@ -312,6 +453,9 @@ function renderHome() {
   const totalCorrect = chapterSummaries.reduce((sum, item) => sum + item.summary.correct, 0);
   const presentTypes = TYPE_ORDER.filter((type) => (bank.stats.byType[type] ?? 0) > 0).length;
   const firstWithQuestions = chapterSummaries.find((item) => item.questions.length > 0);
+  const choiceCount = TYPE_ORDER.filter((type) => type !== 'essay').reduce((sum, type) => sum + (bank.stats.byType[type] ?? 0), 0);
+  const essayCount = bank.stats.byType.essay ?? 0;
+  const hasLocalProgress = hasAnyRecords() || Object.keys(examAttempts.attempts ?? {}).length > 0;
 
   const chapterCards = chapterSummaries.map(({ chapter, questions, summary }, index) => {
     const accent = ACCENTS[index % ACCENTS.length];
@@ -373,6 +517,70 @@ function renderHome() {
       <div class="stat"><span class="stat-number">${totalAnswered}<small> / ${totalQuestions}</small></span><span class="stat-label">本机已答 · 答对 ${totalCorrect}</span></div>
     </section>
 
+    <section id="modes" class="modes-section" aria-labelledby="modes-heading">
+      <div class="section-head">
+        <div>
+          <p class="section-kicker">PRACTICE MODES</p>
+          <h2 id="modes-heading">选择练习模式</h2>
+        </div>
+        <p class="section-note">考试、随机掉落，或按章节稳步练习。</p>
+      </div>
+      <div class="mode-grid">
+        <article class="mode-card mode-exam">
+          <div class="mode-top"><span class="mode-code">01 / EXAM</span><span class="mode-tag">固定配比</span></div>
+          <h3>考试模式</h3>
+          <p class="mode-desc">从全题库完全随机抽题：40 个选择题槽位 + 7 道大题，共 47 个题目槽位。选择题每题 2 分，满分 80 分；交卷后统一判分并展示解析。</p>
+          <ul class="mode-facts" aria-label="考试模式规则">
+            <li><strong>47</strong><span>槽位</span></li>
+            <li><strong>40</strong><span>选择题</span></li>
+            <li><strong>7</strong><span>大题</span></li>
+            <li><strong>80</strong><span>满分</span></li>
+          </ul>
+          <div class="mode-actions">
+            <a class="button primary" href="#/exam">开始考试 <span aria-hidden="true">→</span></a>
+          </div>
+        </article>
+
+        <article class="mode-card mode-random">
+          <div class="mode-top"><span class="mode-code">02 / RANDOM DROP</span><span class="mode-tag">自选配比</span></div>
+          <h3>随机掉落模式</h3>
+          <p class="mode-desc">手动指定要抽的选择题槽位与大题数量；也可以完全留空，随机掉落 5 个槽位，类型不限。单次最多抽取 ${RANDOM_RULES.maxSlots} 个槽位。</p>
+          <form id="random-form" class="random-form" novalidate>
+            <div class="random-fields">
+              <label class="random-field">
+                <span>选择题 <small>按槽位计</small></span>
+                <input id="random-choice" class="number-input" name="choice" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="随意" autocomplete="off" aria-describedby="random-help">
+              </label>
+              <label class="random-field">
+                <span>大题 <small>按题计</small></span>
+                <input id="random-essay" class="number-input" name="essay" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="随意" autocomplete="off" aria-describedby="random-help">
+              </label>
+            </div>
+            <div id="random-error" class="form-error" role="alert" hidden></div>
+            <div class="mode-actions">
+              <button type="submit" class="button secondary" id="random-submit">随机掉落 <span aria-hidden="true">→</span></button>
+              <button type="button" class="button ghost small" id="random-reset">清空数量</button>
+            </div>
+            <p id="random-help" class="field-hint">两项都留空：随机抽 5 个槽位，类型不限。只填一项：另一项按 0 计。当前题库有 ${choiceCount} 个选择题槽位、${essayCount} 道大题；材料题按组抽取并占多个槽位。</p>
+          </form>
+        </article>
+
+        <article class="mode-card mode-chapter">
+          <div class="mode-top"><span class="mode-code">03 / CHAPTERS</span><span class="mode-tag">按部就班</span></div>
+          <h3>分章节模式</h3>
+          <p class="mode-desc">按《习题册》的 ${bank.course.chapters.length} 个章节逐章练习，和原来一样。作答后即时显示对错与解析，也可以重做单题。</p>
+          <ul class="mode-facts mode-facts-small" aria-label="章节练习信息">
+            <li><strong>${bank.course.chapters.length}</strong><span>章节</span></li>
+            <li><strong>${totalSlots}</strong><span>槽位</span></li>
+            <li><strong>${materialCount}</strong><span>材料题</span></li>
+          </ul>
+          <div class="mode-actions">
+            <button type="button" class="button ghost" data-scroll-chapters>浏览章节目录 <span aria-hidden="true">↓</span></button>
+          </div>
+        </article>
+      </div>
+    </section>
+
     <section id="chapters" class="chapters-section" aria-labelledby="chapters-heading">
       <div class="section-head">
         <div>
@@ -387,21 +595,46 @@ function renderHome() {
       </div>
       <div class="local-progress-bar">
         <span>作答记录只保存在当前浏览器，不会上传；清除浏览器站点数据也会丢失进度。</span>
-        <button type="button" class="button ghost small" id="clear-progress"${totalAnswered === 0 ? ' disabled' : ''}>清除本机进度</button>
+        <button type="button" class="button ghost small" id="clear-progress"${hasLocalProgress ? '' : ' disabled'}>清除本机进度</button>
       </div>
     </section>
   `;
 
   appRoot.innerHTML = frame(content);
   appRoot.querySelector('#browse-chapters')?.addEventListener('click', scrollToChapters);
+  for (const trigger of appRoot.querySelectorAll('[data-scroll-chapters]')) {
+    trigger.addEventListener('click', scrollToChapters);
+  }
+  appRoot.querySelector('#random-form')?.addEventListener('submit', handleRandomFormSubmit);
+  appRoot.querySelector('#random-reset')?.addEventListener('click', () => {
+    const form = appRoot.querySelector('#random-form');
+    for (const input of form?.querySelectorAll('input') ?? []) {
+      input.value = '';
+    }
+    const errorBox = appRoot.querySelector('#random-error');
+    if (errorBox) {
+      errorBox.hidden = true;
+      errorBox.textContent = '';
+    }
+    appRoot.querySelector('#random-choice')?.focus();
+  });
   appRoot.querySelector('#clear-progress')?.addEventListener('click', handleClearProgress);
 }
 
+function isExamDraft() {
+  return Boolean(session && session.mode === 'exam' && !session.submitted);
+}
+
+function examResponse(questionId) {
+  return session?.examResponses?.[questionId] ?? { selected: [], answer: '' };
+}
+
 function renderChoiceArea(question, instance, record) {
-  const graded = Boolean(record);
+  const draft = isExamDraft();
+  const graded = Boolean(record) && !draft;
   const isMultiple = question.type === 'multiple';
   const inputType = isMultiple ? 'checkbox' : 'radio';
-  const selected = new Set(record?.selected ?? []);
+  const selected = new Set(draft ? examResponse(question.id).selected : (record?.selected ?? []));
   const qid = question.id;
 
   const optionsHtml = instance.options.map((option) => {
@@ -441,15 +674,22 @@ function renderChoiceArea(question, instance, record) {
     </div>`;
   }
 
-  const actions = graded
-    ? `<div class="form-actions">
+  let actions = '';
+  if (draft) {
+    actions = '<p class="field-hint exam-draft-hint">选择会自动保存到本场考试；交卷后统一判分并显示解析。</p>';
+  } else if (graded) {
+    if (session?.mode === 'chapter') {
+      actions = `<div class="form-actions">
         <button type="button" class="button secondary" data-action="retry" data-question-id="${qid}">重做此题</button>
         <span class="action-hint">清除本题作答；随机题会换一组数据</span>
-      </div>`
-    : `<div class="form-actions">
+      </div>`;
+    }
+  } else {
+    actions = `<div class="form-actions">
         <button type="submit" class="button primary">提交答案</button>
         <span class="action-hint">${isMultiple ? '多选题：全部选对才得分' : '提交后显示答案解析'}</span>
       </div>`;
+  }
 
   const analysis = graded
     ? `<section class="review-panel" id="review-panel-${qid}" aria-label="答案解析">
@@ -473,12 +713,17 @@ function renderChoiceArea(question, instance, record) {
 }
 
 function renderEssayArea(question, instance, record) {
-  const saved = Boolean(record);
+  const draft = isExamDraft();
+  const saved = Boolean(record) && !draft;
+  const locked = session?.mode === 'exam' && saved;
   const qid = question.id;
+  const answerValue = draft ? examResponse(qid).answer : (record?.answer ?? '');
+  const feedbackTitle = locked && answerValue.trim() === '' ? '本题未作答 · 不计分' : '答案已保存 · 本题不计分';
+  const feedbackDetail = locked ? '已交卷，可以对照参考答案自评。' : '对照参考答案自评，也可以修改答案后再次保存。';
   const feedbackAndReference = saved
     ? `<div id="answer-feedback-${qid}" class="answer-feedback ungraded" role="status" tabindex="-1">
-        <strong>答案已保存 · 本题不计分</strong>
-        <span class="feedback-detail">对照参考答案自评，也可以修改答案后再次保存。</span>
+        <strong>${feedbackTitle}</strong>
+        <span class="feedback-detail">${feedbackDetail}</span>
       </div>
       <section id="reference-panel-${qid}" class="review-panel" tabindex="-1" aria-label="参考答案与解析">
         <div class="review-block">
@@ -489,28 +734,28 @@ function renderEssayArea(question, instance, record) {
           <p class="review-label">解析</p>
           <div class="prose">${renderMarkdown(instance.analysis)}</div>
         </div>
-        <div class="form-actions">
+        ${session?.mode === 'chapter' ? `<div class="form-actions">
           <button type="button" class="button secondary" data-action="retry" data-question-id="${qid}">重做此题</button>
           <span class="action-hint">清除本题作答；随机题会换一组数据</span>
-        </div>
+        </div>` : ''}
       </section>`
     : '';
   return `<form class="question-form" data-question-id="${qid}" novalidate>
     <div class="essay-area">
       <label class="field-label" for="essay-answer-${qid}">你的答案</label>
-      <textarea id="essay-answer-${qid}" class="essay-answer" name="answer" rows="6" placeholder="写下你的回答……">${esc(record?.answer ?? '')}</textarea>
-      <p class="field-hint">简答题不计分。保存后可对照参考答案自评，也可以继续修改并更新。</p>
+      <textarea id="essay-answer-${qid}" class="essay-answer" name="answer" rows="6" placeholder="写下你的回答……"${locked ? ' disabled' : ''}>${esc(answerValue)}</textarea>
+      <p class="field-hint">${draft ? '考试模式：答案会自动保存到本场考试的草稿；交卷后显示参考答案，简答题不计分。' : '简答题不计分。保存后可对照参考答案自评，也可以继续修改并更新。'}</p>
     </div>
     <div id="form-error-${qid}" class="form-error" role="alert" hidden></div>
-    <div class="form-actions">
+    ${draft || locked ? '' : `<div class="form-actions">
       <button type="submit" class="button primary">${saved ? '更新保存的答案' : '保存并查看参考答案'}</button>
-    </div>
+    </div>`}
   </form>
   ${feedbackAndReference}`;
 }
 
 function renderQuestionBody(question, item, subIndex) {
-  const record = activeRecord(progress, session.chapterId, question);
+  const record = activeRecord(progress, session.scope, question);
   const instanceSeed = record ? record.seed : session.seed;
   const instance = instantiateQuestion(question, { generators, seed: instanceSeed });
   const meta = TYPE_META[question.type];
@@ -564,22 +809,117 @@ function bindPracticeEvents() {
   }
 }
 
+function sessionQuestions(current) {
+  return current.questions ?? current.items.flatMap((item) => itemQuestions(item));
+}
+
+function countExamDraftFilled(current) {
+  let filled = 0;
+  for (const question of sessionQuestions(current)) {
+    const response = current.examResponses?.[question.id];
+    if (!response) {
+      continue;
+    }
+    const hasAnswer = question.type === 'essay'
+      ? (response.answer ?? '').trim() !== ''
+      : (response.selected?.length ?? 0) > 0;
+    if (hasAnswer) {
+      filled += 1;
+    }
+  }
+  return filled;
+}
+
+function draftItemState(item) {
+  const questions = itemQuestions(item);
+  let answered = 0;
+  for (const question of questions) {
+    const response = session.examResponses?.[question.id];
+    const hasAnswer = question.type === 'essay'
+      ? (response?.answer ?? '').trim() !== ''
+      : (response?.selected?.length ?? 0) > 0;
+    if (hasAnswer) {
+      answered += 1;
+    }
+  }
+  if (answered === 0) {
+    return { questions, answered, correct: 0, status: null, glyph: '', statusLabel: '未作答' };
+  }
+  return {
+    questions,
+    answered,
+    correct: 0,
+    status: 'partial',
+    glyph: '•',
+    statusLabel: answered === questions.length ? '已填写' : `已填 ${answered} / ${questions.length}`,
+  };
+}
+
+function examScore(current) {
+  let correct = 0;
+  let incorrect = 0;
+  let unanswered = 0;
+  for (const item of current.items) {
+    for (const question of itemQuestions(item)) {
+      if (question.type === 'essay') {
+        continue;
+      }
+      const record = activeRecord(progress, current.scope, question);
+      if (!record) {
+        unanswered += 1;
+      } else if (record.selected.length === 0) {
+        unanswered += 1;
+      } else if (record.status === 'correct') {
+        correct += 1;
+      } else {
+        incorrect += 1;
+      }
+    }
+  }
+  return {
+    correct,
+    incorrect,
+    unanswered,
+    totalChoice: correct + incorrect + unanswered,
+    essayCount: current.summary.essayCount,
+    score: correct * EXAM_RULES.pointsPerChoice,
+    maxScore: current.summary.choiceSlots * EXAM_RULES.pointsPerChoice,
+  };
+}
+
+function renderExamResult(current) {
+  const stats = examScore(current);
+  return `<section class="exam-result" id="exam-result" tabindex="-1" role="status" aria-label="考试成绩">
+    <div>
+      <p class="exam-result-kicker">EXAM RESULT / 已交卷</p>
+      <p class="exam-score"><strong>${stats.score}</strong><span>/ ${stats.maxScore} 分</span></p>
+      <p class="exam-result-line">选择题答对 <strong>${stats.correct}</strong> / ${stats.totalChoice} 题 · 答错 ${stats.incorrect} 题 · 未答 ${stats.unanswered} 题 · 大题 ${stats.essayCount} 道（不计分）</p>
+      <p class="field-hint">选择题每题 ${EXAM_RULES.pointsPerChoice} 分，答对得分；简答题不计分，可对照参考答案自评。交卷后不能再修改本场答案，想要新题可以点“再抽一套”。</p>
+    </div>
+    <span class="exam-result-seal" aria-hidden="true">卷</span>
+  </section>`;
+}
+
 function renderPractice({ keepScroll = false, focusId = null } = {}) {
   if (!session) {
     return;
   }
   const scrollY = window.scrollY;
-  const { chapter, items, index, chapterId } = session;
+  const { items, index, scope } = session;
+  const isChapter = session.mode === 'chapter';
+  const isExam = session.mode === 'exam';
+  const examDraft = isExam && !session.submitted;
+  const examSubmitted = isExam && session.submitted;
   const item = items[index];
   const questions = itemQuestions(item);
-  const chapterAll = chapterQuestions(chapterId);
+  const allQuestions = sessionQuestions(session);
 
   let renderedQuestions;
   try {
     renderedQuestions = questions.map((question, subIndex) => renderQuestionBody(question, item, subIndex));
   } catch (error) {
     console.error(error);
-    setTitle(chapter.title);
+    setTitle(session.title || '练习');
     appRoot.innerHTML = frame(`
       <section class="center-card">
         <p class="eyebrow">QUESTION ERROR</p>
@@ -594,32 +934,55 @@ function renderPractice({ keepScroll = false, focusId = null } = {}) {
     return;
   }
 
-  setTitle(`${chapter.title} · 练习`);
-  const summary = summarizeChapter(progress, chapterId, chapterAll);
-  const percent = summary.total > 0 ? Math.round((summary.answered / summary.total) * 100) : 0;
-  const chapterIndex = bank.course.chapters.findIndex((item) => item.id === chapterId);
+  setTitle(isChapter ? `${session.chapter.title} · 练习` : session.title);
+  const summary = summarizeChapter(progress, scope, allQuestions);
+  const examStats = examSubmitted ? examScore(session) : null;
+  const filled = examDraft ? countExamDraftFilled(session) : 0;
+  const answeredForBar = examDraft ? filled : summary.answered;
+  const percent = summary.total > 0 ? Math.round((answeredForBar / summary.total) * 100) : 0;
+  const chapterIndex = isChapter ? bank.course.chapters.findIndex((entry) => entry.id === session.chapterId) : -1;
+  let slotCursor = 1;
+  for (let i = 0; i < index; i += 1) {
+    slotCursor += items[i].slots;
+  }
+  const slotStart = slotCursor;
+  const slotEnd = slotCursor + item.slots - 1;
+  const slotLabel = slotStart === slotEnd ? `${slotStart}` : `${slotStart}–${slotEnd}`;
 
+  let navCursor = 1;
   const navButtons = items.map((navItem, itemIndex) => {
-    const state = summarizeItem(navItem);
+    const navSlotStart = navCursor;
+    const navSlotEnd = navCursor + navItem.slots - 1;
+    const navSlotLabel = navSlotStart === navSlotEnd ? `${navSlotStart}` : `${navSlotStart}–${navSlotEnd}`;
+    navCursor += navItem.slots;
+    const state = examDraft ? draftItemState(navItem) : summarizeItem(navItem, scope);
     const statusClass = state.status ? ` is-${state.status}` : '';
     const mark = state.glyph;
     const slotBadge = navItem.slots > 1
       ? `<span class="nav-slots" aria-hidden="true">${navItem.slots}</span>`
       : '';
     const currentClass = itemIndex === index ? ' is-current' : '';
-    const label = `第 ${itemIndex + 1} 题${navItem.kind === 'material' ? `，材料题，占 ${navItem.slots} 个槽位` : ''}，${state.statusLabel}${itemIndex === index ? '，当前题' : ''}`;
+    const displayLabel = isChapter ? `${itemIndex + 1}` : navSlotLabel;
+    const displayNumber = isChapter ? itemIndex + 1 : navSlotStart;
+    const label = `第 ${displayLabel} 题${navItem.kind === 'material' ? `，材料题，占 ${navItem.slots} 个槽位` : ''}，${state.statusLabel}${itemIndex === index ? '，当前题' : ''}`;
     return `<button type="button" class="nav-pill${statusClass}${currentClass}" data-action="go-question" data-index="${itemIndex}" aria-label="${esc(label)}" title="${esc(label)}"${itemIndex === index ? ' aria-current="true"' : ''}>
-      <span class="nav-number">${itemIndex + 1}</span>
+      <span class="nav-number">${displayNumber}</span>
       ${slotBadge}
       <span class="nav-mark" aria-hidden="true">${mark}</span>
     </button>`;
   }).join('\n');
 
   const savedSeeds = questions
-    .map((question) => activeRecord(progress, chapterId, question)?.seed)
+    .map((question) => activeRecord(progress, scope, question)?.seed)
     .filter((seed) => seed && seed !== session.seed);
   let seedHint;
-  if (item.kind === 'material') {
+  if (examDraft) {
+    seedHint = `考试模式：作答会自动保存草稿，交卷前不显示对错与解析。共 ${summary.total} 个题目槽位：40 个选择题槽位（每题 2 分）+ 7 道大题（不计分）；交卷后统一判分并展示全部答案解析。`;
+  } else if (examSubmitted) {
+    seedHint = '本场考试已交卷。选择题每题 2 分，答对得分；简答题不计分，可对照参考答案自评。如需再练，点“再抽一套”。';
+  } else if (session.mode === 'random') {
+    seedHint = '随机掉落模式：作答后立即判分并显示解析；本次抽到的随机种子固定。想换一批题目，点“再抽一次”。';
+  } else if (item.kind === 'material') {
     seedHint = '材料下各小题独立作答、独立保存；已作答的小题会保留作答时的题面与选项顺序，“重做此题”只清除该小题的作答。';
   } else if (savedSeeds.length > 0) {
     seedHint = `当前题已作答，显示的是作答时种子 ${esc(savedSeeds[0])} 的版本。`;
@@ -642,25 +1005,63 @@ function renderPractice({ keepScroll = false, focusId = null } = {}) {
     questionBody = renderedQuestions[0];
   }
 
+  const scopeWord = isChapter ? '本章' : '本轮';
+  let positionLine = `第 <strong>${index + 1}</strong> / ${items.length} 题${item.slots > 1 ? ` · 本题占 ${item.slots} 个槽位` : ''}`;
+  let summaryLine = `已答 ${summary.answered} · 答对 ${summary.correct} · ${scopeWord}共 ${summary.total} 个槽位`;
+  if (!isChapter) {
+    positionLine = `第 <strong>${slotLabel}</strong> / ${summary.total} 题${item.slots > 1 ? ` · 本题占 ${item.slots} 个槽位` : ''}`;
+  }
+  if (examDraft) {
+    summaryLine = `已填 <span id="exam-draft-progress">${filled} / ${summary.total} 个槽位</span> · 满分 ${EXAM_RULES.maxScore} 分`;
+  } else if (examSubmitted) {
+    summaryLine = `已交卷 · 得分 ${examStats.score} / ${examStats.maxScore} 分 · 选择题答对 ${examStats.correct} / ${examStats.totalChoice}`;
+  } else if (session.mode === 'random') {
+    summaryLine = `已答 ${summary.answered} · 答对 ${summary.correct} · 本轮共 ${summary.total} 个槽位`;
+  }
+
+  let reseedLabel = '换一组随机数据';
+  let reseedHint = '重新随机选项顺序';
+  if (session.mode === 'random') {
+    reseedLabel = '再抽一次';
+    reseedHint = '按同样的条件重新抽题';
+  } else if (examSubmitted) {
+    reseedLabel = '再抽一套';
+    reseedHint = '重新抽一套 40 + 7 的试卷';
+  }
+  const showReseed = !isExam || examSubmitted;
+  const examSubmitButton = examDraft
+    ? '<button type="button" class="button primary small" data-action="submit-exam">交卷并判分 <span aria-hidden="true">→</span></button>'
+    : '';
+  const backLabel = isChapter ? '← 返回章节目录' : '← 返回首页';
+  const eyebrow = isChapter
+    ? `PRACTICE / CHAPTER ${String(chapterIndex + 1).padStart(2, '0')}`
+    : (isExam ? 'EXAM / RANDOM PAPER' : 'RANDOM DROP / SELF-DRAWN');
+  const heading = isChapter ? session.chapter.title : session.title;
+  const lead = isChapter ? (session.chapter.description || '') : session.description;
+  const progressLabel = isChapter ? '本章作答进度' : (isExam ? '考试答题进度' : '本轮作答进度');
+
   const content = `
     <div class="practice-head">
-      <a class="back-link" href="#/">← 返回章节目录</a>
-      <p class="eyebrow">PRACTICE / CHAPTER ${String(chapterIndex + 1).padStart(2, '0')}</p>
-      <h1>${esc(chapter.title)}</h1>
-      ${chapter.description ? `<p class="lead">${esc(chapter.description)}</p>` : ''}
+      <a class="back-link" href="#/">${backLabel}</a>
+      <p class="eyebrow">${eyebrow}</p>
+      <h1>${esc(heading)}</h1>
+      ${lead ? `<p class="lead">${esc(lead)}</p>` : ''}
     </div>
 
     <section class="practice-toolbar" aria-label="练习状态与随机种子">
       <div class="toolbar-progress">
-        <div class="toolbar-line"><span>第 <strong>${index + 1}</strong> / ${items.length} 题${item.slots > 1 ? ` · 本题占 ${item.slots} 个槽位` : ''}</span><span>已答 ${summary.answered} · 答对 ${summary.correct} · 本章共 ${summary.total} 个槽位</span></div>
-        <div class="progress" role="progressbar" aria-label="本章作答进度" aria-valuemin="0" aria-valuemax="${summary.total}" aria-valuenow="${summary.answered}"><span style="width:${percent}%"></span></div>
+        <div class="toolbar-line"><span>${positionLine}</span><span>${summaryLine}</span></div>
+        <div class="progress" role="progressbar" aria-label="${progressLabel}" aria-valuemin="0" aria-valuemax="${summary.total}" aria-valuenow="${answeredForBar}"><span style="width:${percent}%"></span></div>
       </div>
       <div class="toolbar-seed">
         <span class="seed-label">随机种子 <code>${esc(session.seed)}</code></span>
-        <button type="button" class="button ghost small" id="reseed-button">换一组随机数据</button>
+        ${showReseed ? `<button type="button" class="button ghost small" id="reseed-button" title="${reseedHint}">${reseedLabel}</button>` : ''}
+        ${examSubmitButton}
       </div>
     </section>
     <p class="toolbar-hint">${seedHint}</p>
+
+    ${examSubmitted ? renderExamResult(session) : ''}
 
     <nav class="question-nav" aria-label="题目导航">${navButtons}</nav>
 
@@ -670,6 +1071,10 @@ function renderPractice({ keepScroll = false, focusId = null } = {}) {
       <button type="button" class="button ghost" id="prev-question"${index === 0 ? ' disabled' : ''}>← 上一题</button>
       <button type="button" class="button ghost" id="next-question"${index === items.length - 1 ? ' disabled' : ''}>下一题 →</button>
     </div>
+    ${examDraft ? `<div class="exam-submit-row">
+      <button type="button" class="button primary" data-action="submit-exam">交卷并判分 <span aria-hidden="true">→</span></button>
+      <span class="action-hint">交卷后统一判分并显示答案解析；交卷前仍可修改答案。</span>
+    </div>` : ''}
   `;
 
   appRoot.innerHTML = frame(content, 'practice-main');
@@ -701,14 +1106,28 @@ function handleReseed() {
   if (!session) {
     return;
   }
-  session.seed = makeSeed();
-  replacePracticeHash();
-  renderPractice({ keepScroll: true });
-  notify('已生成新的随机种子；已作答的题目会继续显示作答时的题面。', 'info');
+  if (session.mode === 'chapter') {
+    session.seed = makeSeed();
+    replacePracticeHash();
+    renderPractice({ keepScroll: true });
+    notify('已生成新的随机种子；已作答的题目会继续显示作答时的题面。', 'info');
+    return;
+  }
+  if (session.mode === 'random') {
+    window.location.hash = randomHash(
+      makeSeed(),
+      session.request?.choiceSlots ?? null,
+      session.request?.essayCount ?? null,
+    );
+    return;
+  }
+  if (session.mode === 'exam' && session.submitted) {
+    window.location.hash = examHash(makeSeed());
+  }
 }
 
 function handleRetry(questionId) {
-  if (!session) {
+  if (!session || session.mode !== 'chapter') {
     return;
   }
   const item = session.items[session.index];
@@ -717,7 +1136,7 @@ function handleRetry(questionId) {
   if (!question) {
     return;
   }
-  const removed = deleteRecord(progress, session.chapterId, question.id);
+  const removed = deleteRecord(progress, session.scope, question.id);
   if (!removed) {
     return;
   }
@@ -750,6 +1169,9 @@ function handleSubmit(event) {
   if (!session) {
     return;
   }
+  if (session.mode === 'exam' && !session.submitted) {
+    return;
+  }
   const form = event.target instanceof Element ? event.target.closest('form.question-form') : null;
   if (!form) {
     return;
@@ -758,7 +1180,7 @@ function handleSubmit(event) {
   if (!question || !itemQuestions(session.items[session.index]).some((candidate) => candidate.id === question.id)) {
     return;
   }
-  const record = activeRecord(progress, session.chapterId, question);
+  const record = activeRecord(progress, session.scope, question);
 
   if (question.type === 'essay') {
     const textarea = form.querySelector('.essay-answer');
@@ -768,7 +1190,7 @@ function handleSubmit(event) {
       return;
     }
     const usedSeed = record ? record.seed : session.seed;
-    setRecord(progress, session.chapterId, {
+    setRecord(progress, session.scope, {
       id: question.id,
       revision: question.revision,
       seed: usedSeed,
@@ -807,7 +1229,7 @@ function handleSubmit(event) {
   }
   const correctLabels = instance.options.filter((option) => option.correct).map((option) => option.label);
   const isCorrect = selected.length === correctLabels.length && selected.every((label) => correctLabels.includes(label));
-  setRecord(progress, session.chapterId, {
+  setRecord(progress, session.scope, {
     id: question.id,
     revision: question.revision,
     seed: session.seed,
@@ -822,6 +1244,126 @@ function handleSubmit(event) {
   }
 }
 
+function updateExamDraftProgress() {
+  if (!session || session.mode !== 'exam' || session.submitted) {
+    return;
+  }
+  const filled = countExamDraftFilled(session);
+  const label = appRoot.querySelector('#exam-draft-progress');
+  if (label) {
+    label.textContent = `${filled} / ${session.summary.total} 个槽位`;
+  }
+  const bar = appRoot.querySelector('.practice-toolbar .progress');
+  if (bar) {
+    const percent = session.summary.total > 0 ? Math.round((filled / session.summary.total) * 100) : 0;
+    bar.setAttribute('aria-valuenow', String(filled));
+    const fill = bar.querySelector('span');
+    if (fill) {
+      fill.style.width = `${percent}%`;
+    }
+  }
+}
+
+function handlePracticeInput(event) {
+  if (!isExamDraft() || !(event.target instanceof Element)) {
+    return;
+  }
+  const target = event.target;
+  const form = target.closest('form.question-form');
+  if (!form) {
+    return;
+  }
+  const questionId = form.dataset.questionId;
+  const question = questionById.get(questionId);
+  if (!question || !itemQuestions(session.items[session.index]).some((candidate) => candidate.id === questionId)) {
+    return;
+  }
+
+  const attempt = ensureExamAttempt(session.scope);
+  const existing = attempt.responses[questionId] ?? { selected: [], answer: '' };
+  let nextResponse;
+  if (question.type === 'essay') {
+    if (!target.classList.contains('essay-answer')) {
+      return;
+    }
+    nextResponse = { selected: existing.selected ?? [], answer: target.value };
+  } else if (target.matches('input[name="choice"]')) {
+    const selected = question.type === 'multiple'
+      ? [...form.querySelectorAll('input[name="choice"]:checked')].map((input) => input.value)
+      : [target.value];
+    nextResponse = { selected, answer: existing.answer ?? '' };
+  } else {
+    return;
+  }
+
+  attempt.responses[questionId] = nextResponse;
+  session.examResponses = attempt.responses;
+  const saved = saveExamAttempts();
+  updateExamDraftProgress();
+  if (!saved && !session.storageWarned) {
+    session.storageWarned = true;
+    notify('考试草稿已保存在当前页面，但无法写入浏览器本地存储，刷新后可能丢失。', 'warning');
+  }
+}
+
+function handleExamSubmit() {
+  if (!session || session.mode !== 'exam' || session.submitted) {
+    return;
+  }
+  const records = [];
+  try {
+    for (const item of session.items) {
+      for (const question of itemQuestions(item)) {
+        if (question.type === 'essay') {
+          records.push({
+            id: question.id,
+            revision: question.revision,
+            seed: session.seed,
+            status: 'ungraded',
+            selected: [],
+            answer: (session.examResponses?.[question.id]?.answer ?? '').trim(),
+          });
+          continue;
+        }
+        const instance = instantiateQuestion(question, { generators, seed: session.seed });
+        const selected = [...(session.examResponses?.[question.id]?.selected ?? [])];
+        const correctLabels = instance.options.filter((option) => option.correct).map((option) => option.label);
+        const isCorrect = selected.length > 0
+          && selected.length === correctLabels.length
+          && selected.every((label) => correctLabels.includes(label));
+        records.push({
+          id: question.id,
+          revision: question.revision,
+          seed: session.seed,
+          status: isCorrect ? 'correct' : 'incorrect',
+          selected,
+          answer: null,
+        });
+      }
+    }
+  } catch (error) {
+    console.error(error);
+    notify(`交卷失败：${error instanceof Error ? error.message : String(error)}`, 'warning');
+    return;
+  }
+
+  for (const record of records) {
+    setRecord(progress, session.scope, record);
+  }
+  const progressSaved = progressStore.save(progress);
+  const attempt = ensureExamAttempt(session.scope);
+  attempt.submitted = true;
+  attempt.responses = session.examResponses ?? {};
+  const attemptsSaved = saveExamAttempts();
+  session.submitted = true;
+  renderPractice({ keepScroll: true, focusId: 'exam-result' });
+  if (!progressSaved || !attemptsSaved) {
+    notify('试卷已判分，但部分结果无法写入浏览器本地存储，刷新后可能丢失。', 'warning');
+  } else {
+    notify('已交卷并完成判分。', 'success');
+  }
+}
+
 function handleDelegatedClick(event) {
   if (!(event.target instanceof Element)) {
     return;
@@ -833,6 +1375,8 @@ function handleDelegatedClick(event) {
   const action = trigger.dataset.action;
   if (action === 'retry') {
     handleRetry(trigger.dataset.questionId);
+  } else if (action === 'submit-exam') {
+    handleExamSubmit();
   } else if (action === 'go-question' && session) {
     goToItem(Number(trigger.dataset.index));
   }
@@ -863,11 +1407,79 @@ function handleRoute() {
         return;
       }
       session = {
+        mode: 'chapter',
+        scope: chapter.id,
         chapterId: chapter.id,
         chapter,
         items,
+        questions: chapterQuestions(chapter.id),
         seed: route.seed || makeSeed(),
         index: 0,
+      };
+      replacePracticeHash();
+      renderPractice();
+      window.scrollTo(0, 0);
+      return;
+    }
+    if (route.name === 'exam') {
+      const seed = route.seed || makeSeed();
+      let drawn;
+      try {
+        drawn = drawExam(bank, seed);
+      } catch (error) {
+        session = null;
+        renderModeError('exam', error instanceof Error ? error.message : String(error));
+        window.scrollTo(0, 0);
+        return;
+      }
+      const scope = `exam:${seed}`;
+      const attempt = ensureExamAttempt(scope);
+      session = {
+        mode: 'exam',
+        scope,
+        seed,
+        items: drawn.items,
+        questions: drawn.items.flatMap(itemQuestions),
+        summary: { ...drawn.summary, total: drawn.summary.slots },
+        examResponses: attempt.responses,
+        submitted: Boolean(attempt.submitted),
+        index: 0,
+        title: '考试模式',
+        description: '从全题库随机抽取 40 个选择题槽位和 7 道大题，共 47 个题目槽位；选择题每题 2 分，满分 80 分，简答题不计分。',
+      };
+      replacePracticeHash();
+      renderPractice();
+      window.scrollTo(0, 0);
+      return;
+    }
+    if (route.name === 'random') {
+      const seed = route.seed || makeSeed();
+      let drawn;
+      try {
+        drawn = drawRandom(bank, { seed, choiceSlots: route.choice, essayCount: route.essay });
+      } catch (error) {
+        session = null;
+        renderModeError('random', error instanceof Error ? error.message : String(error));
+        window.scrollTo(0, 0);
+        return;
+      }
+      const request = drawn.request;
+      const summary = { ...drawn.summary, total: drawn.summary.slots };
+      const scope = `random:${seed}:${request.choiceSlots ?? 'any'}:${request.essayCount ?? 'any'}`;
+      const description = request.unrestrictedTotal !== null
+        ? `本次随机掉落 ${summary.slots} 个题目槽位（选择题 ${summary.choiceSlots} 个、大题 ${summary.essayCount} 道），类型不限。`
+        : `按指定条件抽取：选择题 ${summary.choiceSlots} 个槽位、大题 ${summary.essayCount} 道，共 ${summary.slots} 个题目槽位。`;
+      session = {
+        mode: 'random',
+        scope,
+        seed,
+        items: drawn.items,
+        questions: drawn.items.flatMap(itemQuestions),
+        summary,
+        request,
+        index: 0,
+        title: '随机掉落模式',
+        description,
       };
       replacePracticeHash();
       renderPractice();
@@ -894,7 +1506,10 @@ async function init() {
     questionById = new Map(bank.questions.map((question) => [question.id, question]));
     progressStore = createProgressStore(window.localStorage);
     progress = progressStore.load();
+    examAttempts = loadExamAttempts();
     appRoot.addEventListener('click', handleDelegatedClick);
+    appRoot.addEventListener('change', handlePracticeInput);
+    appRoot.addEventListener('input', handlePracticeInput);
     window.addEventListener('hashchange', handleRoute);
     handleRoute();
   } catch (error) {
