@@ -60,6 +60,11 @@ const materials = items.filter((item) => item.kind === 'material');
 const materialById = new Map(materials.map((item) => [item.id, item]));
 const single = migrated.filter((question) => question.type === 'single');
 const essay = migrated.filter((question) => question.type === 'essay');
+const RANDOMIZED_BASELINE_IDS = new Set(
+  migrated.filter((question) => question.generator).map((question) => question.id),
+);
+const staticMigrated = migrated.filter((question) => !RANDOMIZED_BASELINE_IDS.has(question.id));
+const staticSingle = single.filter((question) => !RANDOMIZED_BASELINE_IDS.has(question.id));
 
 // 这些题目的选项顺序参与题意，或在解析中被按 A/B/C/D 引用，因此关闭选项随机。
 const FIXED_ORDER_IDS = [
@@ -201,10 +206,10 @@ test('5 组共用材料的小题在同一道大题内，题目槽位等于所包
   assert.deepEqual(migrated.filter((question) => question.material).length, 11);
 });
 
-test('已迁移题目均未启用数据随机，题干、解析与原书录入内容保持固定', () => {
-  for (const question of migrated) {
+test('已迁移的静态题目保持固定内容，绑定生成器的题目使用数据随机', () => {
+  for (const question of staticMigrated) {
     assert.equal(question.generator, null, `${question.id} 不应绑定数据生成器`);
-    assert.equal(question.author, '徐木弦', `${question.id} 应标注命题人`);
+    assert.ok(typeof question.author === 'string' && question.author.trim().length > 0, `${question.id} 应标注命题人`);
     assert.match(question.revision, /^[0-9a-f]{8}$/);
     assert.ok(question.prompt.trim().length > 0, `${question.id} 的题干不应为空`);
     assert.ok(question.analysis.trim().length > 0, `${question.id} 的解析不应为空`);
@@ -217,7 +222,7 @@ test('已迁移题目均未启用数据随机，题干、解析与原书录入�
     assert.equal(second.analysis, first.analysis);
     assert.equal(second.reference, first.reference);
   }
-  for (const question of single) {
+  for (const question of staticSingle) {
     assert.equal(question.options.length, 4, `${question.id} 应为四个选项`);
     assert.equal(question.options.filter((option) => option.correct).length, 1, `${question.id} 应恰有一个正确选项`);
     assert.equal(new Set(question.options.map((option) => option.text)).size, 4, `${question.id} 的选项内容不应重复`);
@@ -229,16 +234,134 @@ test('已迁移题目均未启用数据随机，题干、解析与原书录入�
     assert.ok(question.reference.trim().length > 0, `${question.id} 应有参考答案`);
     assert.match(question.analysis, /不计分/);
   }
+
+  const qIntro19 = byId.get('intro-019');
+  assert.equal(qIntro19.generator, 'intro-019');
+  assert.equal(qIntro19.type, 'single');
+  assert.equal(qIntro19.shuffleOptions, true);
+  assert.equal(qIntro19.options, undefined, '生成器题的选项应来自生成器返回值');
+  assert.ok(qIntro19.prompt.includes('{{tps}}') && qIntro19.prompt.includes('{{seconds}}') && qIntro19.prompt.includes('{{tickSpeed}}'));
+  assert.ok(qIntro19.analysis.includes('{{answer}}') && qIntro19.analysis.includes('{{perTick}}'));
+});
+
+test('intro-019 的题干数据、选项、答案与解析随种子变化，答案始终符合随机刻公式', () => {
+  const question = byId.get('intro-019');
+  const prompts = new Set();
+  const answers = new Set();
+  const correctLabels = new Set();
+  const wrongValues = new Set();
+
+  for (let index = 0; index < 30; index += 1) {
+    const instance = instantiateQuestion(question, { generators, seed: `intro019-${index}` });
+    const match = instance.prompt.match(
+      /当 TPS 为 (\d+)、游戏规则 `random_tick_speed` 为 (\d+) 时，理想状态下一个区块 (\d+) 秒内由随机刻选中的方块总数为/,
+    );
+    assert.ok(match, `题干应包含随机的 TPS、random_tick_speed 与秒数：${instance.prompt}`);
+    const tps = Number(match[1]);
+    const tickSpeed = Number(match[2]);
+    const seconds = Number(match[3]);
+    const expected = tps * tickSpeed * seconds * 24;
+
+    assert.equal(instance.options.length, 4);
+    assert.equal(new Set(instance.options.map((option) => option.text)).size, 4, '四个选项数值应互不相同');
+    const correct = instance.options.filter((option) => option.correct);
+    assert.equal(correct.length, 1);
+    assert.equal(Number(correct[0].text), expected, '正确选项应等于随机刻总数');
+    assert.ok(instance.analysis.includes(String(expected)), '解析应代入本题答案');
+    assert.ok(instance.analysis.includes(String(tps * seconds)), '解析应代入本题总刻数');
+    assert.equal(instance.prompt.includes('{{'), false);
+    assert.equal(instance.analysis.includes('{{'), false);
+
+    prompts.add(instance.prompt);
+    answers.add(correct[0].text);
+    correctLabels.add(correct[0].label);
+    for (const option of instance.options) {
+      if (!option.correct) wrongValues.add(option.text);
+    }
+  }
+
+  assert.ok(prompts.size > 1, '题干数据应随种子变化');
+  assert.ok(answers.size > 1, '正确答案应随数据变化');
+  assert.ok(correctLabels.size > 1, '正确选项的位置应随选项随机而移动');
+  assert.ok(wrongValues.size > 3, '干扰项应从候选中随机抽取，而不是固定三种');
+});
+
+test('intro-002 的题干方向、命令选项与解析随种子变化，且恰好一真三假', () => {
+  const question = byId.get('intro-002');
+  const commandFamilies = [
+    'gamemode', 'gamerule', 'time', 'xp',
+    'help', 'datapack', 'publish', 'tick', 'difficulty', 'defaultgamemode', 'spectate',
+  ];
+  const directions = new Set();
+  const optionSignatures = new Set();
+  const correctLabels = new Set();
+  const correctTexts = new Set();
+  const seenFamilies = new Set();
+  const validFamilies = new Set();
+  const invalidFamilies = new Set();
+
+  for (let index = 0; index < 400; index += 1) {
+    const instance = instantiateQuestion(question, { generators, seed: `intro002-${index}` });
+    const direction = instance.prompt.match(/\*\*(有语法错误|无语法错误)\*\*/);
+    assert.ok(direction, `题干应带有随机的“有语法错误/无语法错误”方向：${instance.prompt}`);
+    const askInvalid = direction[1] === '有语法错误';
+    directions.add(direction[1]);
+
+    assert.equal(instance.options.length, 4);
+    assert.equal(new Set(instance.options.map((option) => option.text)).size, 4, '四个命令选项应互不相同');
+    const optionFamilies = instance.options.map((option) => option.text.slice(1, -1).split(' ')[0]);
+    assert.equal(new Set(optionFamilies).size, 4, '四个选项应来自四个不同的命令族');
+    const correct = instance.options.filter((option) => option.correct);
+    assert.equal(correct.length, 1, '应当恰好只有一个正确选项');
+    assert.equal(instance.prompt.includes('{{'), false);
+    assert.equal(instance.analysis.includes('{{'), false);
+
+    const explanationLines = instance.analysis.split('\n').filter((line) => line.startsWith('- '));
+    assert.equal(explanationLines.length, 4, '解析应逐条说明四个命令选项');
+    const parsed = explanationLines.map((line) => {
+      const match = line.match(/^- (.+?)：(语法正确|语法错误)。/);
+      assert.ok(match, `无法解析解析行：${line}`);
+      return { text: match[1], isValid: match[2] === '语法正确' };
+    });
+    for (const option of instance.options) {
+      const explained = parsed.find((entry) => entry.text === option.text);
+      assert.ok(explained, `解析应解释选项 ${option.text}`);
+      assert.equal(
+        explained.isValid,
+        option.correct !== askInvalid,
+        `选项 ${option.text} 的语法判断与题干方向、答案应一致`,
+      );
+    }
+    for (const entry of parsed) {
+      const family = entry.text.slice(1, -1).split(' ')[0];
+      seenFamilies.add(family);
+      (entry.isValid ? validFamilies : invalidFamilies).add(family);
+    }
+    assert.equal(parsed.filter((entry) => !entry.isValid).length, askInvalid ? 1 : 3, '错误命令的数量应符合题干方向');
+    assert.ok(instance.analysis.includes(`题干要求选出${askInvalid ? '有' : '没有'}语法错误的命令。`));
+
+    optionSignatures.add(instance.options.map((option) => option.text).join('|'));
+    correctLabels.add(correct[0].label);
+    correctTexts.add(correct[0].text);
+  }
+
+  assert.deepEqual([...directions].sort(), ['无语法错误', '有语法错误'].sort(), '题干应出现两个方向');
+  assert.ok(optionSignatures.size > 10, '四个命令选项的组合应随种子变化');
+  assert.ok(correctLabels.size > 1, '正确选项的位置应随选项重排而变化');
+  assert.ok(correctTexts.size > 5, '正确选项的命令也应从多个合法候选中随机产生');
+  assert.deepEqual([...seenFamilies].sort(), [...commandFamilies].sort(), '11 个命令族都应在随机池中出现');
+  assert.deepEqual([...validFamilies].sort(), [...commandFamilies].sort(), '每个命令族都应有合法候选项');
+  assert.deepEqual([...invalidFamilies].sort(), [...commandFamilies].sort(), '每个命令族都应有语法错误候选项');
 });
 
 test('只有顺序有语义的题目固定选项，其余静态单选题随种子重排', () => {
-  for (const question of single) {
+  for (const question of staticSingle) {
     const expected = !FIXED_ORDER_IDS.includes(question.id);
     assert.equal(question.shuffleOptions, expected, `${question.id} 的选项随机设置不符合预期`);
   }
   assert.equal(single.filter((question) => question.shuffleOptions).length, 93);
 
-  for (const id of ['intro-001', 'coord-006', 'coord-010', 'coord-015', 'coord-017', 'coord-026', 'nbt-002', 'text-002', 'text-004', 'world-001', 'world-002', 'world-006', 'model-002', 'model-004', 'misc-003', 'worldgen-002', 'worldgen-003']) {
+  for (const id of ['coord-006', 'coord-010', 'coord-015', 'coord-017', 'coord-026', 'nbt-002', 'text-002', 'text-004', 'world-001', 'world-002', 'world-006', 'model-002', 'model-004', 'misc-003', 'worldgen-002', 'worldgen-003']) {
     const fixed = byId.get(id);
     const fixedExpected = fixed.options.map((option) => option.text);
     for (const seed of ['order-a', 'order-b', 'order-c']) {
@@ -247,8 +370,8 @@ test('只有顺序有语义的题目固定选项，其余静态单选题随种�
     }
   }
 
-  for (const id of ['intro-002', 'intro-019', 'intro-042', 'intro-061', 'coord-002', 'coord-019', 'coord-022', 'uuid-001', 'nbt-001', 'text-001', 'text-003', 'world-003', 'world-004', 'world-005', 'score-001', 'exec-002', 'exec-003', 'model-001', 'font-001', 'sound-001', 'func-001', 'adv-001', 'recipe-001', 'misc-001', 'worldgen-001']) {
-    const question = byId.get(id);
+  for (const question of staticSingle.filter((entry) => entry.shuffleOptions)) {
+    const id = question.id;
     const expectedOrder = instantiateQuestion(question, { generators, seed: 'order-a' }).options.map((option) => option.text);
     const correct = question.options.find((option) => option.correct).text;
     const orders = new Set();
@@ -266,8 +389,11 @@ test('只有顺序有语义的题目固定选项，其余静态单选题随种�
 });
 
 test('迁移内容保留题干、选项、解析与参考答案的关键部分', () => {
-  assert.equal(byId.get('intro-001').options[2].text, '`stone:minecraft`');
-  assert.equal(byId.get('intro-001').options[2].correct, true);
+  const intro1 = instantiateQuestion(byId.get('intro-001'), { generators, seed: 'content-intro-001' });
+  assert.ok(intro1.prompt.includes('合法') || intro1.prompt.includes('非法'));
+  assert.equal(intro1.options.length, 4);
+  assert.equal(intro1.options.filter((option) => option.correct).length, 1);
+  assert.ok(intro1.analysis.includes('项符合要求'));
 
   const q30 = byId.get('intro-030');
   assert.deepEqual(q30.options.map((option) => option.text), ['$[5,-1]$', '$[7,2]$', '$[10,9]$', '$[4,6]$']);
@@ -290,10 +416,12 @@ test('迁移内容保留题干、选项、解析与参考答案的关键部分',
   assert.equal(byId.get('coord-017').options[0].correct, true);
   assert.equal(byId.get('coord-026').options[3].correct, true);
 
-  // 原答案册这两题给出的字母与解析结论并不一致；迁移严格按答案册字母录入并保留原解析，不擅自改答案。
+  // 原答案册 coord-019 的正确条数与解析结论不一致，已按解析手动修订为 2。
   const qCoord19 = byId.get('coord-019');
   assert.equal(qCoord19.options[1].text, '`1`');
-  assert.equal(qCoord19.options[1].correct, true);
+  assert.equal(qCoord19.options[1].correct, false);
+  assert.equal(qCoord19.options[2].text, '`2`');
+  assert.equal(qCoord19.options[2].correct, true);
   assert.ok(qCoord19.analysis.includes('故I说法错误'));
   assert.ok(qCoord19.analysis.includes('故II说法正确'));
   assert.ok(qCoord19.analysis.includes('III说法错误'));

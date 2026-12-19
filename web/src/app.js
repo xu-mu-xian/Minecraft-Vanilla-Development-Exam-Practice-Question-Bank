@@ -1040,18 +1040,31 @@ function renderPractice({ keepScroll = false, focusId = null } = {}) {
 
     ${examSubmitted ? renderExamResult(session) : ''}
 
-    <nav class="question-nav" aria-label="题目导航">${navButtons}</nav>
+    <div class="practice-layout">
+      <aside class="question-nav-panel">
+        <div class="question-nav-head">
+          <div>
+            <p class="question-nav-eyebrow">QUESTION MAP</p>
+            <div class="question-nav-title">题目导航</div>
+          </div>
+          <span class="question-nav-count">${items.length} 个题号</span>
+        </div>
+        <nav class="question-nav" aria-label="题目导航">${navButtons}</nav>
+      </aside>
 
-    ${questionBody}
+      <div class="practice-content">
+        ${questionBody}
 
-    <div class="question-pager">
-      <button type="button" class="button ghost" id="prev-question"${index === 0 ? ' disabled' : ''}>← 上一题</button>
-      <button type="button" class="button ghost" id="next-question"${index === items.length - 1 ? ' disabled' : ''}>下一题 →</button>
+        <div class="question-pager">
+          <button type="button" class="button ghost" id="prev-question"${index === 0 ? ' disabled' : ''}>← 上一题</button>
+          <button type="button" class="button ghost" id="next-question"${index === items.length - 1 ? ' disabled' : ''}>下一题 →</button>
+        </div>
+        ${examDraft ? `<div class="exam-submit-row">
+          <button type="button" class="button primary" data-action="submit-exam">交卷并判分 <span aria-hidden="true">→</span></button>
+          <span class="action-hint">交卷后统一判分并显示答案解析；交卷前仍可修改答案。</span>
+        </div>` : ''}
+      </div>
     </div>
-    ${examDraft ? `<div class="exam-submit-row">
-      <button type="button" class="button primary" data-action="submit-exam">交卷并判分 <span aria-hidden="true">→</span></button>
-      <span class="action-hint">交卷后统一判分并显示答案解析；交卷前仍可修改答案。</span>
-    </div>` : ''}
   `;
 
   appRoot.innerHTML = frame(content, 'practice-main');

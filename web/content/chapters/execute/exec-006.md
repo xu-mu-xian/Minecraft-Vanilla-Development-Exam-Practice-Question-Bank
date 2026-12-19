@@ -1,7 +1,7 @@
 ---
 id: exec-006
 chapter: execute
-author: 徐木弦
+author: 伊桑桑桑桑桑
 type: essay
 order: 6
 shuffleOptions: false
