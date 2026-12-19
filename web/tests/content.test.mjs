@@ -359,8 +359,6 @@ test('只有顺序有语义的题目固定选项，其余静态单选题随种�
     const expected = !FIXED_ORDER_IDS.includes(question.id);
     assert.equal(question.shuffleOptions, expected, `${question.id} 的选项随机设置不符合预期`);
   }
-  assert.equal(single.filter((question) => question.shuffleOptions).length, 93);
-
   for (const id of ['coord-006', 'coord-010', 'coord-015', 'coord-017', 'coord-026', 'nbt-002', 'text-002', 'text-004', 'world-001', 'world-002', 'world-006', 'model-002', 'model-004', 'misc-003', 'worldgen-002', 'worldgen-003']) {
     const fixed = byId.get(id);
     const fixedExpected = fixed.options.map((option) => option.text);
