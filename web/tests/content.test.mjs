@@ -47,6 +47,8 @@ const FIXED_ORDER_IDS = [
 
 test('按原书划分出 19 个章节，已录入全部 160 道小题与 154 道大题（谓词章原书暂无题目）', () => {
   assert.equal(bank.schemaVersion, 2);
+  assert.equal(bank.course.title, '徐木弦 Minecraft 原版技术性开发教程 ● 题库网站');
+  assert.equal(bank.course.description, '本站为徐木弦 Minecraft 原版技术性开发教程配套网站，收录社区内与命令、数据包、资源包等原版开发有关的题目。');
   assert.deepEqual(bank.stats, {
     chapters: 19,
     questions: 160,

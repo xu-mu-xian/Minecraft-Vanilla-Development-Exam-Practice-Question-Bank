@@ -1,5 +1,5 @@
-title: MCVD 练习站
-description: Minecraft 原版开发题库 · 按《习题册》章节逐步迁移
+title: 徐木弦 Minecraft 原版技术性开发教程 ● 题库网站
+description: 本站为徐木弦 Minecraft 原版技术性开发教程配套网站，收录社区内与命令、数据包、资源包等原版开发有关的题目。
 chapters:
   - id: introduction
     title: 绪论

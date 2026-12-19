@@ -11,6 +11,7 @@ import {
 } from './core/progress.js';
 import { escapeHtml as esc } from './core/random.js';
 import { renderMarkdown } from './markdown.js';
+import { FEATURED_FUNCTION } from './featured-function.js';
 
 const TYPE_META = {
   single: { label: '单选题', hint: '' },
@@ -22,6 +23,8 @@ const TYPE_ORDER = ['single', 'multiple', 'true_false', 'essay'];
 const STATUS_GLYPH = { correct: '✓', incorrect: '×', ungraded: '–' };
 const STATUS_TEXT = { correct: '已答对', incorrect: '已答错', ungraded: '已作答，不计分' };
 const ACCENTS = ['green', 'ochre', 'blue', 'plum'];
+const DEFAULT_SITE_TITLE = '徐木弦 Minecraft 原版技术性开发教程 ● 题库网站';
+const TUTORIAL_URL = 'https://github.com/xu-mu-xian/Minecraft-Vanilla-Techincal-Development-Tutorial';
 
 const appRoot = document.querySelector('#app');
 
@@ -33,11 +36,11 @@ let session = null;
 let toastTimer = null;
 
 function siteName() {
-  return bank?.course.title || 'MCVD 练习站';
+  return bank?.course.title || DEFAULT_SITE_TITLE;
 }
 
 function setTitle(part = '') {
-  document.title = part ? `${part} · ${siteName()}` : `${siteName()} · Minecraft 原版开发题库`;
+  document.title = part ? `${part} · ${siteName()}` : siteName();
 }
 
 function prefersReducedMotion() {
@@ -50,11 +53,28 @@ function topbar() {
     <div class="topbar-inner page-container">
       <a class="brand" href="#/" aria-label="${esc(title)} 首页">
         <span class="brand-mark" aria-hidden="true"></span>
-        <span>${esc(title)}</span>
+        <span class="brand-title">${esc(title)}</span>
       </a>
-      <span class="topbar-note">公开题库 · 本地判分</span>
+      <a class="topbar-link" href="${TUTORIAL_URL}" target="_blank" rel="noopener noreferrer">配套教程 <span aria-hidden="true">↗</span></a>
     </div>
   </header>`;
+}
+
+function renderFeaturedFunction() {
+  const lines = FEATURED_FUNCTION.code.split('\n');
+  return lines.map((line, index) => {
+    const number = String(index + 1).padStart(2, '0');
+    let content = esc(line);
+    if (line.trimStart().startsWith('#')) {
+      content = `<span class="fn-comment">${content}</span>`;
+    } else {
+      const match = line.match(/^(\s*)([a-z]+)([\s\S]*)$/);
+      if (match) {
+        content = `${match[1]}<span class="fn-keyword">${esc(match[2])}</span>${esc(match[3])}`;
+      }
+    }
+    return `<span class="fn-line"><span class="fn-lineno" aria-hidden="true">${number}</span><span class="fn-text">${content || ' '}</span></span>`;
+  }).join('');
 }
 
 function footer() {
@@ -323,34 +343,27 @@ function renderHome() {
   const firstPracticeLink = firstWithQuestions
     ? `<a class="button secondary" href="${practiceHash(firstWithQuestions.chapter.id, '')}">直接开始练习 <span aria-hidden="true">→</span></a>`
     : '';
-  const intro = bank.course.description ? `${esc(bank.course.description)}。` : '';
 
   const content = `
-    <section class="hero" aria-labelledby="hero-heading">
+    <section class="hero tutorial-hero" aria-labelledby="hero-heading">
       <div class="hero-copy">
-        <p class="eyebrow">PUBLIC QUESTION BANK / STATIC PRACTICE</p>
-        <h1 id="hero-heading">把题做一遍，<br><span>把原理弄明白。</span></h1>
-        <p class="lead">${intro}题目以公开的 Markdown 编写，构建时打包为纯静态站点；选项可按随机种子重排，框架也支持题目数据生成，判分与作答记录都在浏览器本地完成。</p>
+        <p class="hero-kicker"><span class="hero-kicker-dot" aria-hidden="true">●</span><span>徐木弦 Minecraft 原版技术性开发教程</span></p>
+        <h1 id="hero-heading">题库<span>网站</span></h1>
+        <p class="lead">本站为<a href="${TUTORIAL_URL}" target="_blank" rel="noopener noreferrer">徐木弦 Minecraft 原版技术性开发教程</a>配套网站，收录社区内与命令、数据包、资源包等原版开发有关的题目。</p>
         <div class="hero-actions">
           <button type="button" class="button primary" id="browse-chapters">浏览章节目录 <span aria-hidden="true">↓</span></button>
           ${firstPracticeLink}
         </div>
       </div>
-      <div class="build-card" aria-hidden="true">
-        <div class="build-head">
-          <span class="build-dots"><i></i><i></i><i></i></span>
-          <span>build.log</span>
-        </div>
-        <pre class="build-body"><span class="prompt">$</span> npm run build
-<span class="ok">✓</span> ${totalQuestions} questions · ${bank.course.chapters.length} chapters
-<span class="ok">✓</span> dist/ static files
-<span class="comment"># no server · no login</span>
-
-<span class="path">bank/</span>
-├─ content/   <span class="comment">← Markdown 题库与生成器</span>
-└─ dist/      <span class="comment">← 可直接托管的静态站点</span></pre>
-        <div class="build-foot"><span>Markdown → Static site</span><span>纯前端</span></div>
-      </div>
+      <figure class="build-card function-card" aria-labelledby="featured-function-title">
+        <figcaption class="build-head">
+          <span class="build-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="build-file" id="featured-function-title">${esc(FEATURED_FUNCTION.file)}</span>
+          <span class="build-tag">真实数据包函数</span>
+        </figcaption>
+        <pre class="build-body"><code>${renderFeaturedFunction()}</code></pre>
+        <div class="build-foot"><span>${esc(FEATURED_FUNCTION.qualifiedName)}</span><span>${esc(FEATURED_FUNCTION.save)} · ${esc(FEATURED_FUNCTION.datapack)}</span></div>
+      </figure>
     </section>
 
     <section class="stat-strip" aria-label="题库概况">
