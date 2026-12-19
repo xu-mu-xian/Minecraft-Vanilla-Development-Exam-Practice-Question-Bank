@@ -1,6 +1,7 @@
 ---
 id: text-004
 chapter: text-components-and-chat-types
+author: 徐木弦
 type: single
 order: 4
 shuffleOptions: false

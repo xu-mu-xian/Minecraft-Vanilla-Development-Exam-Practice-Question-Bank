@@ -1,6 +1,7 @@
 ---
 id: misc-005
 chapter: misc-content-formats
+author: 徐木弦
 type: essay
 order: 5
 shuffleOptions: false

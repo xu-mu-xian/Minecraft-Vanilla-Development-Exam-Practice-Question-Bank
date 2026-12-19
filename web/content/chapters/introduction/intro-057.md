@@ -1,6 +1,7 @@
 ---
 id: intro-057
 chapter: introduction
+author: 徐木弦
 type: single
 order: 57
 material: intro-player-loading

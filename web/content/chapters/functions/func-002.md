@@ -1,6 +1,7 @@
 ---
 id: func-002
 chapter: functions
+author: 徐木弦
 type: single
 order: 2
 shuffleOptions: true

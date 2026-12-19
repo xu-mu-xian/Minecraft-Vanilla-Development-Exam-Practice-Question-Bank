@@ -152,12 +152,12 @@ test('随机掉落输入校验拒绝非法、全零与超上限请求', () => {
   assert.match(normalizeRandomRequest('', '1e3').error, /整数/);
   assert.throws(
     () => drawRandom(bank, { seed: 'too-many-choice', choiceSlots: 124, essayCount: 0 }),
-    /单次最多抽取 50 个题目槽位/,
+    /单次最多抽取 50 题/,
   );
   const essayOnlyBank = { ...bank, items: bank.items.filter((item) => item.kind !== 'material' && !item.questionIds.some((id) => questionById.get(id).type !== 'essay')) };
   assert.throws(
     () => drawRandom(essayOnlyBank, { seed: 'no-choice-pool', choiceSlots: 3, essayCount: 0 }),
-    /题库目前有 0 个选择题槽位/,
+    /题库目前有 0 道选择题/,
   );
   assert.throws(
     () => drawRandom(bank, { seed: 'too-many-essay', choiceSlots: 0, essayCount: 38 }),
@@ -165,7 +165,7 @@ test('随机掉落输入校验拒绝非法、全零与超上限请求', () => {
   );
   assert.throws(
     () => drawRandom(bank, { seed: 'over-cap', choiceSlots: 30, essayCount: 21 }),
-    /单次最多抽取 50 个题目槽位/,
+    /单次最多抽取 50 题/,
   );
 });
 

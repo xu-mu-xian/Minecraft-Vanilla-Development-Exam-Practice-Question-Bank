@@ -1,6 +1,7 @@
 ---
 id: model-003
 chapter: models
+author: 徐木弦
 type: single
 order: 3
 shuffleOptions: true

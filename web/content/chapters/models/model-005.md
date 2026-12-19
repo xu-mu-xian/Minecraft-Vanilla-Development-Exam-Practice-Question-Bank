@@ -1,6 +1,7 @@
 ---
 id: model-005
 chapter: models
+author: 徐木弦
 type: essay
 order: 5
 shuffleOptions: false

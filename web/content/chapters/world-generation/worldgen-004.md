@@ -1,6 +1,7 @@
 ---
 id: worldgen-004
 chapter: world-generation
+author: 徐木弦
 type: essay
 order: 4
 shuffleOptions: false

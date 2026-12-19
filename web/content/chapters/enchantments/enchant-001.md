@@ -1,6 +1,7 @@
 ---
 id: enchant-001
 chapter: enchantments
+author: 徐木弦
 type: essay
 order: 1
 shuffleOptions: false

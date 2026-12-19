@@ -1,6 +1,7 @@
 ---
 id: intro-070
 chapter: introduction
+author: 徐木弦
 type: essay
 order: 70
 ---

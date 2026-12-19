@@ -1,6 +1,7 @@
 ---
 id: intro-054
 chapter: introduction
+author: 徐木弦
 type: single
 order: 54
 material: intro-debug-screen

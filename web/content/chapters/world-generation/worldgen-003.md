@@ -1,6 +1,7 @@
 ---
 id: worldgen-003
 chapter: world-generation
+author: 徐木弦
 type: single
 order: 3
 shuffleOptions: false

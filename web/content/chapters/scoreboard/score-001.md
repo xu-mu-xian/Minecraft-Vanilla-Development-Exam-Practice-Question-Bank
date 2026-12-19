@@ -1,6 +1,7 @@
 ---
 id: score-001
 chapter: scoreboard
+author: 徐木弦
 type: single
 order: 1
 shuffleOptions: true

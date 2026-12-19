@@ -1,6 +1,7 @@
 ---
 id: recipe-001
 chapter: recipes
+author: 徐木弦
 type: single
 order: 1
 shuffleOptions: true

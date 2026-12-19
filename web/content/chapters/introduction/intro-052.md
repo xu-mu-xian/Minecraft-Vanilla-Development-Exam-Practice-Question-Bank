@@ -1,6 +1,7 @@
 ---
 id: intro-052
 chapter: introduction
+author: 徐木弦
 type: single
 order: 52
 shuffleOptions: true

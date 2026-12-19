@@ -1,6 +1,7 @@
 ---
 id: intro-040
 chapter: introduction
+author: 徐木弦
 type: single
 order: 40
 shuffleOptions: true

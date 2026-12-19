@@ -87,21 +87,11 @@ function renderFeaturedFunction() {
   }).join('');
 }
 
-function footer() {
-  return `<footer class="site-footer">
-    <div class="page-container footer-inner">
-      <span>纯静态前端框架 · 无需登录</span>
-      <span>作答记录只保存在此浏览器</span>
-    </div>
-  </footer>`;
-}
-
 function frame(content, mainClass = '') {
   return `${topbar()}
     <main id="main-content" class="page-container ${mainClass}">
       ${content}
     </main>
-    ${footer()}
     <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>`;
 }
 
@@ -321,15 +311,6 @@ function replacePracticeHash() {
   }
 }
 
-function typeSummary(questions) {
-  const counts = Object.fromEntries(TYPE_ORDER.map((type) => [type, 0]));
-  for (const question of questions) {
-    counts[question.type] += 1;
-  }
-  const parts = TYPE_ORDER.filter((type) => counts[type] > 0).map((type) => `${TYPE_META[type].label} ${counts[type]}`);
-  return parts.length > 0 ? parts.join(' · ') : '暂无题目';
-}
-
 function renderFatal(error) {
   setTitle('加载失败');
   const detail = error instanceof Error ? error.message : String(error);
@@ -363,11 +344,11 @@ function renderNotFound() {
 }
 
 function renderEmptyChapter(chapter) {
-  setTitle(chapter.title);
+  setTitle(`第 ${chapter.number} 章 ${chapter.title}`);
   appRoot.innerHTML = frame(`
     <section class="center-card">
       <a class="back-link" href="#/">← 返回章节目录</a>
-      <p class="eyebrow">CHAPTER · EMPTY</p>
+      <p class="eyebrow">第 ${chapter.number} 章 · 暂无题目</p>
       <h1>${esc(chapter.title)}</h1>
       ${chapter.description ? `<p class="lead">${esc(chapter.description)}</p>` : ''}
       <div class="notice">这一章目前还没有题目。等题目迁移或编写完成并重新构建后，就可以从这里开始练习。</div>
@@ -457,31 +438,26 @@ function renderHome() {
   const essayCount = bank.stats.byType.essay ?? 0;
   const hasLocalProgress = hasAnyRecords() || Object.keys(examAttempts.attempts ?? {}).length > 0;
 
-  const chapterCards = chapterSummaries.map(({ chapter, questions, summary }, index) => {
+  const chapterCards = chapterSummaries.map(({ chapter, summary }, index) => {
     const accent = ACCENTS[index % ACCENTS.length];
     const hasQuestions = summary.total > 0;
-    const percent = hasQuestions ? Math.round((summary.answered / summary.total) * 100) : 0;
-    const cta = hasQuestions
-      ? `<a class="button primary small" href="${practiceHash(chapter.id, '')}" aria-label="${summary.answered > 0 ? '继续练习' : '开始练习'}：${esc(chapter.title)}">${summary.answered > 0 ? '继续练习' : '开始练习'} <span aria-hidden="true">→</span></a>`
-      : '<span class="button small disabled" aria-disabled="true">题目待迁移</span>';
-    return `<article class="chapter-card accent-${accent}">
-      <div class="chapter-top">
-        <span class="chapter-index">${String(index + 1).padStart(2, '0')}</span>
-        <span class="chapter-tag">${hasQuestions ? '可练习' : '题目待迁移'}</span>
-      </div>
+    const started = hasQuestions && summary.answered > 0;
+    const actionLabel = hasQuestions ? (started ? '继续练习' : '开始练习') : '暂无题目';
+    const actionArrow = hasQuestions ? '<span class="chapter-arrow" aria-hidden="true">→</span>' : '';
+    const ariaLabel = hasQuestions
+      ? `第 ${chapter.number} 章 ${chapter.title}，${started ? `已答 ${summary.answered} / ${summary.total}，` : ''}${actionLabel}`
+      : `第 ${chapter.number} 章 ${chapter.title}，暂无题目`;
+    const inner = `<span class="chapter-number">第 ${chapter.number} 章</span>
       <h3>${esc(chapter.title)}</h3>
-      <p class="chapter-desc">${esc(chapter.description || '（还没有填写章节说明）')}</p>
-      <p class="chapter-types">${esc(typeSummary(questions))}</p>
-      <div class="chapter-progress-wrap">
-        ${hasQuestions
-          ? `<div class="progress" role="progressbar" aria-label="${esc(chapter.title)} 作答进度" aria-valuemin="0" aria-valuemax="${summary.total}" aria-valuenow="${summary.answered}"><span style="width:${percent}%"></span></div>`
-          : '<div class="progress is-empty" aria-hidden="true"><span style="width:0%"></span></div>'}
-        <div class="chapter-foot">
-          <span class="chapter-stat">${hasQuestions ? `已答 ${summary.answered} / ${summary.total} · 答对 ${summary.correct}` : '这一章暂时没有题目'}</span>
-          ${cta}
-        </div>
-      </div>
-    </article>`;
+      <span class="chapter-action">${actionLabel}${actionArrow}</span>`;
+    if (!hasQuestions) {
+      return `<article class="chapter-card accent-${accent} is-empty" data-chapter-id="${esc(chapter.id)}" data-chapter-number="${chapter.number}" aria-label="${esc(ariaLabel)}">
+        ${inner}
+      </article>`;
+    }
+    return `<a class="chapter-card accent-${accent}${started ? ' has-progress' : ''}" href="${practiceHash(chapter.id, '')}" data-chapter-id="${esc(chapter.id)}" data-chapter-number="${chapter.number}" aria-label="${esc(ariaLabel)}">
+      ${inner}
+    </a>`;
   }).join('\n');
 
   const firstPracticeLink = firstWithQuestions
@@ -529,9 +505,9 @@ function renderHome() {
         <article class="mode-card mode-exam">
           <div class="mode-top"><span class="mode-code">01 / EXAM</span><span class="mode-tag">固定配比</span></div>
           <h3>考试模式</h3>
-          <p class="mode-desc">从全题库完全随机抽题：40 个选择题槽位 + 7 道大题，共 47 个题目槽位。选择题每题 2 分，满分 80 分；交卷后统一判分并展示解析。</p>
+          <p class="mode-desc">从全题库完全随机抽题：40 道选择题 + 7 道大题，共 47 题。选择题每题 2 分，满分 80 分；交卷后统一判分并展示解析。</p>
           <ul class="mode-facts" aria-label="考试模式规则">
-            <li><strong>47</strong><span>槽位</span></li>
+            <li><strong>47</strong><span>题</span></li>
             <li><strong>40</strong><span>选择题</span></li>
             <li><strong>7</strong><span>大题</span></li>
             <li><strong>80</strong><span>满分</span></li>
@@ -544,15 +520,15 @@ function renderHome() {
         <article class="mode-card mode-random">
           <div class="mode-top"><span class="mode-code">02 / RANDOM DROP</span><span class="mode-tag">自选配比</span></div>
           <h3>随机掉落模式</h3>
-          <p class="mode-desc">手动指定要抽的选择题槽位与大题数量；也可以完全留空，随机掉落 5 个槽位，类型不限。单次最多抽取 ${RANDOM_RULES.maxSlots} 个槽位。</p>
+          <p class="mode-desc">手动指定要抽的选择题与大题数量；也可以完全留空，随机掉落 5 题，类型不限。单次最多抽取 ${RANDOM_RULES.maxSlots} 题。</p>
           <form id="random-form" class="random-form" novalidate>
             <div class="random-fields">
               <label class="random-field">
-                <span>选择题 <small>按槽位计</small></span>
+                <span>选择题</span>
                 <input id="random-choice" class="number-input" name="choice" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="随意" autocomplete="off" aria-describedby="random-help">
               </label>
               <label class="random-field">
-                <span>大题 <small>按题计</small></span>
+                <span>大题</span>
                 <input id="random-essay" class="number-input" name="essay" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="随意" autocomplete="off" aria-describedby="random-help">
               </label>
             </div>
@@ -561,7 +537,7 @@ function renderHome() {
               <button type="submit" class="button secondary" id="random-submit">随机掉落 <span aria-hidden="true">→</span></button>
               <button type="button" class="button ghost small" id="random-reset">清空数量</button>
             </div>
-            <p id="random-help" class="field-hint">两项都留空：随机抽 5 个槽位，类型不限。只填一项：另一项按 0 计。当前题库有 ${choiceCount} 个选择题槽位、${essayCount} 道大题；材料题按组抽取并占多个槽位。</p>
+            <p id="random-help" class="field-hint">两项都留空：随机抽 5 题，类型不限。只填一项：另一项按 0 计。当前题库有 ${choiceCount} 道选择题、${essayCount} 道大题；材料题按组抽取，一组记多题。</p>
           </form>
         </article>
 
@@ -571,7 +547,7 @@ function renderHome() {
           <p class="mode-desc">按《习题册》的 ${bank.course.chapters.length} 个章节逐章练习，和原来一样。作答后即时显示对错与解析，也可以重做单题。</p>
           <ul class="mode-facts mode-facts-small" aria-label="章节练习信息">
             <li><strong>${bank.course.chapters.length}</strong><span>章节</span></li>
-            <li><strong>${totalSlots}</strong><span>槽位</span></li>
+            <li><strong>${totalSlots}</strong><span>题</span></li>
             <li><strong>${materialCount}</strong><span>材料题</span></li>
           </ul>
           <div class="mode-actions">
@@ -589,7 +565,7 @@ function renderHome() {
         </div>
         <p class="section-note">按章节练习；每个章节独立记录进度。</p>
       </div>
-      <div class="notice"><strong>迁移进度：</strong>当前已收录 ${totalQuestions} 道小题，组成 ${totalItems} 道大题（其中 ${materialCount} 组材料题），共 ${totalSlots} 个题目槽位；按《习题册》的 ${bank.course.chapters.length} 个章节组织。同一材料下的小题会在同一页作答，材料题按其包含的小题数占据槽位。目前录入的题目暂未启用数据随机。</div>
+      <div class="notice"><strong>迁移进度：</strong>当前已收录 ${totalQuestions} 道题，组成 ${totalItems} 道大题（其中 ${materialCount} 组材料题）；按《习题册》的 ${bank.course.chapters.length} 个章节组织。同一材料下的小题会在同一页作答，材料题按包含的小题数计题。目前录入的题目暂未启用数据随机。</div>
       <div class="chapter-grid">
         ${chapterCards}
       </div>
@@ -676,7 +652,7 @@ function renderChoiceArea(question, instance, record) {
 
   let actions = '';
   if (draft) {
-    actions = '<p class="field-hint exam-draft-hint">选择会自动保存到本场考试；交卷后统一判分并显示解析。</p>';
+    actions = '';
   } else if (graded) {
     if (session?.mode === 'chapter') {
       actions = `<div class="form-actions">
@@ -777,6 +753,7 @@ function renderQuestionBody(question, item, subIndex) {
         <span class="type-badge">${meta.label}</span>
         ${typeHint}
         ${flags}
+        <span class="question-author">命题人：${esc(question.author)}</span>
       </div>
       <h3 id="${titleId}">${esc(title)}</h3>
       <div class="prose question-stem">${renderMarkdown(instance.prompt)}</div>
@@ -789,6 +766,7 @@ function renderQuestionBody(question, item, subIndex) {
       <span class="type-badge">${meta.label}</span>
       ${typeHint}
       ${flags}
+      <span class="question-author">命题人：${esc(question.author)}</span>
     </div>
     <h2 id="${titleId}">${esc(title)}</h2>
     <div class="prose question-stem">${renderMarkdown(instance.prompt)}</div>
@@ -934,13 +912,12 @@ function renderPractice({ keepScroll = false, focusId = null } = {}) {
     return;
   }
 
-  setTitle(isChapter ? `${session.chapter.title} · 练习` : session.title);
+  setTitle(isChapter ? `第 ${session.chapter.number} 章 ${session.chapter.title} · 练习` : session.title);
   const summary = summarizeChapter(progress, scope, allQuestions);
   const examStats = examSubmitted ? examScore(session) : null;
   const filled = examDraft ? countExamDraftFilled(session) : 0;
   const answeredForBar = examDraft ? filled : summary.answered;
   const percent = summary.total > 0 ? Math.round((answeredForBar / summary.total) * 100) : 0;
-  const chapterIndex = isChapter ? bank.course.chapters.findIndex((entry) => entry.id === session.chapterId) : -1;
   let slotCursor = 1;
   for (let i = 0; i < index; i += 1) {
     slotCursor += items[i].slots;
@@ -964,7 +941,7 @@ function renderPractice({ keepScroll = false, focusId = null } = {}) {
     const currentClass = itemIndex === index ? ' is-current' : '';
     const displayLabel = isChapter ? `${itemIndex + 1}` : navSlotLabel;
     const displayNumber = isChapter ? itemIndex + 1 : navSlotStart;
-    const label = `第 ${displayLabel} 题${navItem.kind === 'material' ? `，材料题，占 ${navItem.slots} 个槽位` : ''}，${state.statusLabel}${itemIndex === index ? '，当前题' : ''}`;
+    const label = `第 ${displayLabel} 题${navItem.kind === 'material' ? `，材料题，共 ${navItem.slots} 题` : ''}，${state.statusLabel}${itemIndex === index ? '，当前题' : ''}`;
     return `<button type="button" class="nav-pill${statusClass}${currentClass}" data-action="go-question" data-index="${itemIndex}" aria-label="${esc(label)}" title="${esc(label)}"${itemIndex === index ? ' aria-current="true"' : ''}>
       <span class="nav-number">${displayNumber}</span>
       ${slotBadge}
@@ -977,7 +954,7 @@ function renderPractice({ keepScroll = false, focusId = null } = {}) {
     .filter((seed) => seed && seed !== session.seed);
   let seedHint;
   if (examDraft) {
-    seedHint = `考试模式：作答会自动保存草稿，交卷前不显示对错与解析。共 ${summary.total} 个题目槽位：40 个选择题槽位（每题 2 分）+ 7 道大题（不计分）；交卷后统一判分并展示全部答案解析。`;
+    seedHint = `考试模式：作答会自动保存草稿，交卷前不显示对错与解析。共 ${summary.total} 题：40 道选择题（每题 2 分）+ 7 道大题（不计分）；交卷后统一判分并展示全部答案解析。`;
   } else if (examSubmitted) {
     seedHint = '本场考试已交卷。选择题每题 2 分，答对得分；简答题不计分，可对照参考答案自评。如需再练，点“再抽一套”。';
   } else if (session.mode === 'random') {
@@ -995,9 +972,9 @@ function renderPractice({ keepScroll = false, focusId = null } = {}) {
     questionBody = `<article class="question-card material-card" data-item-id="${esc(item.id)}">
       <div class="question-meta">
         <span class="type-badge material-badge">材料题</span>
-        <span class="type-hint">共 ${questions.length} 道小题 · 占 ${item.slots} 个槽位</span>
+        <span class="type-hint">共 ${questions.length} 道小题</span>
       </div>
-      <h2>${esc(item.title || '材料题')}</h2>
+      <h2>根据材料，回答以下${questions.length}个小题</h2>
       <div class="prose material-prompt">${renderMarkdown(item.prompt)}</div>
       ${renderedQuestions.join('\n')}
     </article>`;
@@ -1006,17 +983,17 @@ function renderPractice({ keepScroll = false, focusId = null } = {}) {
   }
 
   const scopeWord = isChapter ? '本章' : '本轮';
-  let positionLine = `第 <strong>${index + 1}</strong> / ${items.length} 题${item.slots > 1 ? ` · 本题占 ${item.slots} 个槽位` : ''}`;
-  let summaryLine = `已答 ${summary.answered} · 答对 ${summary.correct} · ${scopeWord}共 ${summary.total} 个槽位`;
+  let positionLine = `第 <strong>${index + 1}</strong> / ${items.length} 题${item.slots > 1 ? ` · 本题共 ${item.slots} 题` : ''}`;
+  let summaryLine = `已答 ${summary.answered} · 答对 ${summary.correct} · ${scopeWord}共 ${summary.total} 题`;
   if (!isChapter) {
-    positionLine = `第 <strong>${slotLabel}</strong> / ${summary.total} 题${item.slots > 1 ? ` · 本题占 ${item.slots} 个槽位` : ''}`;
+    positionLine = `第 <strong>${slotLabel}</strong> / ${summary.total} 题${item.slots > 1 ? ` · 本题共 ${item.slots} 题` : ''}`;
   }
   if (examDraft) {
-    summaryLine = `已填 <span id="exam-draft-progress">${filled} / ${summary.total} 个槽位</span> · 满分 ${EXAM_RULES.maxScore} 分`;
+    summaryLine = `已填 <span id="exam-draft-progress">${filled} / ${summary.total} 题</span> · 满分 ${EXAM_RULES.maxScore} 分`;
   } else if (examSubmitted) {
     summaryLine = `已交卷 · 得分 ${examStats.score} / ${examStats.maxScore} 分 · 选择题答对 ${examStats.correct} / ${examStats.totalChoice}`;
   } else if (session.mode === 'random') {
-    summaryLine = `已答 ${summary.answered} · 答对 ${summary.correct} · 本轮共 ${summary.total} 个槽位`;
+    summaryLine = `已答 ${summary.answered} · 答对 ${summary.correct} · 本轮共 ${summary.total} 题`;
   }
 
   let reseedLabel = '换一组随机数据';
@@ -1034,7 +1011,7 @@ function renderPractice({ keepScroll = false, focusId = null } = {}) {
     : '';
   const backLabel = isChapter ? '← 返回章节目录' : '← 返回首页';
   const eyebrow = isChapter
-    ? `PRACTICE / CHAPTER ${String(chapterIndex + 1).padStart(2, '0')}`
+    ? `第 ${session.chapter.number} 章 · 分章节练习`
     : (isExam ? 'EXAM / RANDOM PAPER' : 'RANDOM DROP / SELF-DRAWN');
   const heading = isChapter ? session.chapter.title : session.title;
   const lead = isChapter ? (session.chapter.description || '') : session.description;
@@ -1251,7 +1228,7 @@ function updateExamDraftProgress() {
   const filled = countExamDraftFilled(session);
   const label = appRoot.querySelector('#exam-draft-progress');
   if (label) {
-    label.textContent = `${filled} / ${session.summary.total} 个槽位`;
+    label.textContent = `${filled} / ${session.summary.total} 题`;
   }
   const bar = appRoot.querySelector('.practice-toolbar .progress');
   if (bar) {
@@ -1445,7 +1422,7 @@ function handleRoute() {
         submitted: Boolean(attempt.submitted),
         index: 0,
         title: '考试模式',
-        description: '从全题库随机抽取 40 个选择题槽位和 7 道大题，共 47 个题目槽位；选择题每题 2 分，满分 80 分，简答题不计分。',
+        description: '从全题库随机抽取 40 道选择题和 7 道大题，共 47 题；选择题每题 2 分，满分 80 分，简答题不计分。',
       };
       replacePracticeHash();
       renderPractice();
@@ -1467,8 +1444,8 @@ function handleRoute() {
       const summary = { ...drawn.summary, total: drawn.summary.slots };
       const scope = `random:${seed}:${request.choiceSlots ?? 'any'}:${request.essayCount ?? 'any'}`;
       const description = request.unrestrictedTotal !== null
-        ? `本次随机掉落 ${summary.slots} 个题目槽位（选择题 ${summary.choiceSlots} 个、大题 ${summary.essayCount} 道），类型不限。`
-        : `按指定条件抽取：选择题 ${summary.choiceSlots} 个槽位、大题 ${summary.essayCount} 道，共 ${summary.slots} 个题目槽位。`;
+        ? `本次随机掉落 ${summary.slots} 题（选择题 ${summary.choiceSlots} 道、大题 ${summary.essayCount} 道），类型不限。`
+        : `按指定条件抽取：选择题 ${summary.choiceSlots} 道、大题 ${summary.essayCount} 道，共 ${summary.slots} 题。`;
       session = {
         mode: 'random',
         scope,

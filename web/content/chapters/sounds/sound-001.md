@@ -1,6 +1,7 @@
 ---
 id: sound-001
 chapter: sounds
+author: 徐木弦
 type: single
 order: 1
 shuffleOptions: true

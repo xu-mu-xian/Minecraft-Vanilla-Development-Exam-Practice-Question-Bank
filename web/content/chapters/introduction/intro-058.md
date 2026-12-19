@@ -1,6 +1,7 @@
 ---
 id: intro-058
 chapter: introduction
+author: 徐木弦
 type: single
 order: 58
 material: intro-player-loading

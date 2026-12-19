@@ -1,6 +1,7 @@
 ---
 id: misc-001
 chapter: misc-content-formats
+author: 徐木弦
 type: single
 order: 1
 shuffleOptions: true

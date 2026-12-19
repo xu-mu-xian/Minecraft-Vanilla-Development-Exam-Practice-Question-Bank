@@ -1,6 +1,7 @@
 ---
 id: coord-028
 chapter: coordinates
+author: 徐木弦
 type: essay
 order: 28
 ---

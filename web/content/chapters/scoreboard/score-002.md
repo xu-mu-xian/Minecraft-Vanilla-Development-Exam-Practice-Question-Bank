@@ -1,6 +1,7 @@
 ---
 id: score-002
 chapter: scoreboard
+author: 徐木弦
 type: essay
 order: 2
 shuffleOptions: false

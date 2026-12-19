@@ -85,6 +85,11 @@ test('按原书划分出 19 个章节，已录入全部 160 道小题与 154 道
   assert.equal(bank.course.chapters[16].title, '魔咒');
   assert.equal(bank.course.chapters[17].title, '杂项游戏内容定义格式');
   assert.equal(bank.course.chapters[18].title, '自定义世界生成');
+  assert.deepEqual(
+    bank.course.chapters.map((chapter) => chapter.number),
+    Array.from({ length: 19 }, (_, index) => index + 1),
+    '章节应带按原书顺序从 1 连续编号的 number 字段',
+  );
   assert.equal(intro.length, 74);
   assert.deepEqual(intro.map((question) => question.id), Array.from({ length: 74 }, (_, index) => `intro-${String(index + 1).padStart(3, '0')}`));
   assert.equal(coordinates.length, 31);
@@ -160,6 +165,7 @@ test('5 组共用材料的小题在同一道大题内，题目槽位等于所包
 test('已迁移题目均未启用数据随机，题干、解析与原书录入内容保持固定', () => {
   for (const question of migrated) {
     assert.equal(question.generator, null, `${question.id} 不应绑定数据生成器`);
+    assert.equal(question.author, '徐木弦', `${question.id} 应标注命题人`);
     assert.match(question.revision, /^[0-9a-f]{8}$/);
     assert.ok(question.prompt.trim().length > 0, `${question.id} 的题干不应为空`);
     assert.ok(question.analysis.trim().length > 0, `${question.id} 的解析不应为空`);

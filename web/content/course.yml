@@ -3,58 +3,77 @@ description: 本站为徐木弦 Minecraft 原版技术性开发教程配套网�
 chapters:
   - id: introduction
     title: 绪论
+    number: 1
     description: 命名空间 ID、命令语法与权限、服务器类型、游戏刻与加载等级等基础知识。
   - id: coordinates
     title: 坐标
+    number: 2
     description: 绝对坐标、相对坐标、局部坐标、朝向角，以及传送、填充等命令中的坐标计算。
   - id: uuid-and-selectors
     title: UUID与目标选择器
+    number: 3
     description: 用目标选择器筛选玩家与实体。
   - id: nbt-format
     title: NBT格式
+    number: 4
     description: 命令中的 NBT 数据、NBT 路径与分数存储。
   - id: text-components-and-chat-types
     title: 文本组件与聊天类型
+    number: 5
     description: 文本组件、转义、JSON 文本与聊天显示。
   - id: world-save-format
     title: 存档格式
+    number: 6
     description: 实体与玩家存档数据、经验值、命令存储及地图数据。
   - id: scoreboard
     title: 记分板
+    number: 7
     description: 记分项、队伍、分数运算与记分板显示。
   - id: execute
     title: 命令/execute
+    number: 8
     description: execute 子命令、分支与执行上下文。
   - id: textures
     title: 纹理
+    number: 9
     description: 资源包纹理、动态纹理与资源路径。
   - id: models
     title: 模型
+    number: 10
     description: 物品与方块模型、UV、multipart 与面剔除。
   - id: fonts
     title: 字体
+    number: 11
     description: 位图字体、GNU Unifont 与字体配置。
   - id: sounds
     title: 声音
+    number: 12
     description: sounds.json 与 /playsound 声音播放。
   - id: functions
     title: 函数
+    number: 13
     description: 函数文件、return、execute 与连锁执行。
   - id: predicates
     title: 谓词
+    number: 14
     description: 原书此章暂未收录题目。
   - id: advancements
     title: 进度
+    number: 15
     description: 进度触发器、条件、奖励与物品组件。
   - id: recipes
     title: 配方
+    number: 16
     description: 自定义配方与物品堆叠组件。
   - id: enchantments
     title: 魔咒
+    number: 17
     description: 附魔数据、魔咒效果与等级依赖函数。
   - id: misc-content-formats
     title: 杂项游戏内容定义格式
+    number: 18
     description: 盔甲纹饰、狼变种、唱片曲目、伤害类型与时间等定义。
   - id: world-generation
     title: 自定义世界生成
+    number: 19
     description: 噪声设置、生物群系、结构与世界生成模块。

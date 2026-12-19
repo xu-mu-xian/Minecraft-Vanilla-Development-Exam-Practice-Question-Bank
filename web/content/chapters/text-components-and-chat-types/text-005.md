@@ -1,6 +1,7 @@
 ---
 id: text-005
 chapter: text-components-and-chat-types
+author: 徐木弦
 type: essay
 order: 5
 shuffleOptions: false

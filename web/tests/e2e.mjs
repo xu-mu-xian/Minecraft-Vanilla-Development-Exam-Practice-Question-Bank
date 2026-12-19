@@ -171,36 +171,39 @@ async function run() {
     const statsBefore = squash(await bodyText(page, '.stat-strip'));
     check(statsBefore.includes('160道可练习题') && statsBefore.includes('19个章节') && statsBefore.includes('2种题型'), '首页概况统计不正确');
     check(statsBefore.includes('0/160本机已答·答对0'), '初始进度应为 0');
-    check(compact(await page.locator('.chapter-card').first().innerText()).includes('可练习'), '已录入章节应显示“可练习”');
-    check(compact(await page.locator('.chapter-card').nth(1).innerText()).includes('坐标'), '第二章应为坐标');
-    check(compact(await page.locator('.chapter-card').nth(1).innerText()).includes('可练习'), '坐标章节应显示“可练习”');
-    check(compact(await page.locator('.chapter-card').nth(2).innerText()).includes('可练习'), 'UUID与目标选择器章节应显示“可练习”');
-    check(compact(await page.locator('.chapter-card').nth(3).innerText()).includes('NBT格式'), '第四章应为 NBT 格式');
-    check(compact(await page.locator('.chapter-card').nth(3).innerText()).includes('可练习'), 'NBT格式章节应显示“可练习”');
-    check(compact(await page.locator('.chapter-card').nth(4).innerText()).includes('文本组件与聊天类型'), '第五章应为文本组件与聊天类型');
-    check(compact(await page.locator('.chapter-card').nth(4).innerText()).includes('可练习'), '文本组件与聊天类型章节应显示“可练习”');
-    check(compact(await page.locator('.chapter-card').nth(5).innerText()).includes('存档格式'), '第六章应为存档格式');
-    check(compact(await page.locator('.chapter-card').nth(5).innerText()).includes('可练习'), '存档格式章节应显示“可练习”');
-    check(compact(await page.locator('.chapter-card').nth(6).innerText()).includes('记分板'), '第七章应为记分板');
-    check(compact(await page.locator('.chapter-card').nth(6).innerText()).includes('可练习'), '记分板章节应显示“可练习”');
-    check(compact(await page.locator('.chapter-card').nth(7).innerText()).includes('命令/execute'), '第八章应为命令/execute');
-    check(compact(await page.locator('.chapter-card').nth(7).innerText()).includes('可练习'), '命令/execute 章节应显示“可练习”');
-    check(compact(await page.locator('.chapter-card').nth(8).innerText()).includes('纹理'), '第九章应为纹理');
-    check(compact(await page.locator('.chapter-card').nth(8).innerText()).includes('可练习'), '纹理章节应显示“可练习”');
-    check(compact(await page.locator('.chapter-card').nth(13).innerText()).includes('谓词'), '第十四章应为谓词');
-    check((await page.locator('.chapter-card').nth(13).locator('text=题目待迁移').count()) > 0, '原书暂无题目的谓词章节应显示“题目待迁移”');
+    check((await page.locator('.mode-card').count()) === 3, '首页应显示考试、随机掉落与分章节三种模式');
+    const homeBody = await bodyText(page, 'body');
+    check(!homeBody.includes('槽位') && !homeBody.includes('公共题库') && !homeBody.includes('纯静态前端框架') && !homeBody.includes('作答记录只保存在此浏览器'), '首页不应显示内部术语槽位或旧版页脚说明');
+    check((await page.locator('footer.site-footer').count()) === 0, '首页不应再显示旧版页脚');
+    const chapterTitles = ['绪论', '坐标', 'UUID与目标选择器', 'NBT格式', '文本组件与聊天类型', '存档格式', '记分板', '命令/execute', '纹理', '模型', '字体', '声音', '函数', '谓词', '进度', '配方', '魔咒', '杂项游戏内容定义格式', '自定义世界生成'];
+    const chapterCards = await page.locator('.chapter-card').evaluateAll((cards) => cards.map((card) => ({
+      tag: card.tagName,
+      text: card.innerText.replace(/\s+/g, ''),
+      label: card.getAttribute('aria-label') || '',
+      number: card.getAttribute('data-chapter-number') || '',
+      href: card.getAttribute('href') || '',
+    })));
+    check(chapterCards.every((card, index) => card.number === String(index + 1)), '每张章节卡片都应带与原书顺序一致的 data-chapter-number');
+    check(chapterCards.every((card, index) => card.text.includes(`第${index + 1}章`) && card.text.includes(chapterTitles[index])), '19 张章节卡片的可见编号和标题应与原书顺序一致');
+    check(chapterCards.every((card) => !/单选|简答|答对|可练习|题目待迁移|槽位|已答/.test(card.text)), '章节卡片应为简化形式，不显示题型统计、详细进度或旧标签');
+    check(chapterCards[0].tag === 'A' && chapterCards[0].href.includes('#/practice/introduction') && chapterCards[0].text.includes('开始练习'), '绪论卡片应是带开始练习入口的链接');
+    check(chapterCards[1].tag === 'A' && chapterCards[1].href.includes('#/practice/coordinates'), '坐标卡片应链接到第 2 章练习');
+    check(chapterCards[13].tag === 'ARTICLE' && chapterCards[13].text.includes('暂无题目') && chapterCards[13].label.includes('第 14 章 谓词'), '原书暂无题目的第 14 章谓词应显示简洁的暂无题目状态');
     check((await page.locator('#clear-progress').isDisabled()), '没有进度时清除按钮应禁用');
     await page.screenshot({ path: path.join(artifactsDir, 'e2e-home.png'), fullPage: true });
     console.log('✓ 首页与 19 个章节目录显示正常');
 
     // 2. 进入绪论；第 1 题是固定顺序的静态单选题
-    await page.locator('.chapter-card').first().locator('a.button.primary').click();
+    await page.locator('.chapter-card[data-chapter-number="1"]').click();
     await page.waitForURL(/#\/practice\/introduction\?seed=.+/);
     await waitForQuestion(page, 'intro-001');
     let seed = await currentSeed(page);
     check(seed, '练习题地址中应该有随机种子');
+    check((await bodyText(page, '.practice-head .eyebrow')).trim() === '第 1 章 · 分章节练习', '绪论练习页应显示和第 1 章对应的章节编号');
+    check((await page.title()).includes('第 1 章 绪论 · 练习'), '绪论页面标题应包含第 1 章编号');
     check((await page.locator('.question-card .type-badge').innerText()).trim() === '单选题', '绪论第 1 题应为单选题');
     check((await page.locator('.question-card .meta-flag').count()) === 0, '第 1 题不应标记选项随机或数据随机');
+    check(compact(await bodyText(page, '.question-author')) === '命题人：徐木弦', '每道题应显示命题人');
     check((await page.locator('.option').count()) === 4, '第 1 题应有 4 个选项');
 
     let expected = expectedQuestion('intro-001', seed);
@@ -265,8 +268,9 @@ async function run() {
     // 5. 回首页检查章节进度；再进入第 2 题验证选项随机
     await page.locator('a.back-link').click();
     await page.locator('#hero-heading').waitFor();
-    check(compact(await page.locator('.chapter-card').first().innerText()).includes('已答 1 / 74 · 答对 1'), '首页应显示保存的章节进度');
-    await page.locator('.chapter-card').first().locator('a.button.primary').click();
+    const chapterOneCard = page.locator('.chapter-card[data-chapter-number="1"]');
+    check((await chapterOneCard.getAttribute('aria-label')).includes('已答 1 / 74') && compact(await chapterOneCard.innerText()).includes('继续练习'), '章节卡片应保留无障碍进度并可继续练习');
+    await chapterOneCard.click();
     await page.waitForURL(/#\/practice\/introduction\?seed=.+/);
     await waitForQuestion(page, 'intro-001');
     check((await bodyText(page, '.toolbar-hint')).includes('当前题已作答，显示的是作答时种子'), '已作答题目应继续显示作答时的种子版本');
@@ -336,13 +340,14 @@ async function run() {
     check(dialogMessage.includes('确定清除本机保存的全部作答记录吗'), '清除进度前应弹出确认对话框');
     check((await readProgress(page)) === null, '清除后 localStorage 中不应再有进度');
     check(await page.locator('#clear-progress').isDisabled(), '清除后按钮应禁用');
-    assert.equal((await page.locator('.chapter-card').first().innerText()).includes('已答 3 / 74'), false);
+    assert.equal((await page.locator('.chapter-card[data-chapter-number="1"]').getAttribute('aria-label')).includes('已答'), false);
     console.log('✓ 本地进度：刷新恢复、首页汇总与确认清除正常');
 
     await page.goto(`${baseUrl}#/practice/coordinates`);
     await waitForQuestion(page, 'coord-001');
     check((await page.locator('.question-card .type-badge').innerText()).trim() === '单选题', '坐标第 1 题应为单选题');
     check(compact(await bodyText(page, '.toolbar-line')).includes('第1/31题'), '坐标章节应显示 31 题');
+    check((await bodyText(page, '.practice-head .eyebrow')).trim() === '第 2 章 · 分章节练习', '坐标练习页应显示第 2 章编号');
     await page.goto(`${baseUrl}#/practice/nbt-format`);
     await waitForQuestion(page, 'nbt-001');
     check(compact(await bodyText(page, '.toolbar-line')).includes('第1/1题'), 'NBT格式的 2 道小题应合并为 1 道材料题');
@@ -377,6 +382,7 @@ async function run() {
     await page.goto(`${baseUrl}#/practice/predicates`);
     await page.locator('.center-card').waitFor();
     check((await bodyText(page, '.center-card')).includes('这一章目前还没有题目'), '空章节应显示空状态');
+    check((await bodyText(page, '.center-card .eyebrow')).includes('第 14 章 · 暂无题目'), '空章节页应显示第 14 章编号');
     await page.goto(`${baseUrl}#/practice/advancements`);
     await waitForQuestion(page, 'adv-001');
     check(compact(await bodyText(page, '.toolbar-line')).includes('第1/2题'), '进度章节应显示 2 题');
@@ -393,20 +399,22 @@ async function run() {
     await waitForQuestion(page, 'worldgen-001');
     check(compact(await bodyText(page, '.toolbar-line')).includes('第1/4题'), '自定义世界生成章节应显示 4 题');
 
-    // 材料题：一组共用材料的小题在同一页作答；题号/槽位/状态与单题重做分别处理
+    // 材料题：一组共用材料的小题在同一页作答；题号/计题/状态与单题重做分别处理
     await page.goto(`${baseUrl}#/practice/introduction`);
     await waitForQuestion(page, 'intro-043');
     let materialLine = compact(await bodyText(page, '.toolbar-line'));
-    check(materialLine.includes('第43/71题') && materialLine.includes('本题占2个槽位'), '材料题应按大题导航并标明占用的槽位');
+    check(materialLine.includes('第43/71题') && materialLine.includes('本题共2题') && !materialLine.includes('槽位'), '材料题应按大题导航并显示包含的题目数量');
     check((await page.locator('.material-card').count()) === 1, '共用材料的题目块应只占一个顶层卡片');
     check((await page.locator('.material-card .material-question').count()) === 2, '两道小题应同时显示在同一道材料题内');
-    check((await bodyText(page, '.material-card .type-hint')).includes('共2道小题') && (await bodyText(page, '.material-card .type-hint')).includes('占2个槽位'), '材料题应显示小题数与槽位数');
+    check((await bodyText(page, '.material-card .type-hint')).includes('共2道小题') && !(await bodyText(page, '.material-card')).includes('槽位'), '材料题页面不应出现内部术语槽位');
+    check(compact(await bodyText(page, '.material-card h2')) === '根据材料，回答以下2个小题', '材料题应使用统一的页面标题');
+    check((await page.locator('.material-card .question-author').count()) === 2 && (await page.locator('.material-card .question-author').allInnerTexts()).every((text) => text.trim() === '命题人：徐木弦'), '材料题中的每道小题都应显示命题人');
     check((await page.locator('#answer-feedback-intro-044').count()) === 0, '未作答的第二小题不应提前显示反馈');
     const materialItem = locateItemForQuestion('intro-043');
     assert.equal(materialItem.index, 42);
     assert.equal(materialItem.total, 71);
     const materialNav = page.locator(`.nav-pill[data-action="go-question"][data-index="${materialItem.index}"]`);
-    check((await materialNav.getAttribute('aria-label')).includes('材料题，占 2 个槽位'), '导航按钮应说明材料题占用的槽位');
+    check((await materialNav.getAttribute('aria-label')).includes('材料题，共 2 题'), '导航按钮应说明材料题包含两道小题');
     check((await materialNav.locator('.nav-slots').innerText()).trim() === '2', '导航按钮应显示槽位徽标 2');
     let materialSeed = await currentSeed(page);
     for (const [step, qid] of ['intro-043', 'intro-044'].entries()) {
@@ -418,14 +426,14 @@ async function run() {
       await page.locator(`#answer-feedback-${qid}`).waitFor();
       check((await bodyText(page, `#answer-feedback-${qid}`)).startsWith('回答正确'), `${qid} 应可独立判分`);
       materialLine = compact(await bodyText(page, '.toolbar-line'));
-      check(materialLine.includes(`已答${step + 1}·答对${step + 1}`), `${qid} 作答后槽位进度应累计`);
+      check(materialLine.includes(`已答${step + 1}·答对${step + 1}`), `${qid} 作答后进度应累计`);
       if (step === 0) {
         check((await page.locator('#answer-feedback-intro-044').count()) === 0, '答完第一小题不应自动判第二小题');
         check(!(await page.locator('form.question-form[data-question-id="intro-044"] input[name="choice"]').first().isDisabled()), '第二小题应保持可作答');
       }
     }
     materialLine = compact(await bodyText(page, '.toolbar-line'));
-    check(materialLine.includes('已答2·答对2') && materialLine.includes('本章共74个槽位'), '材料题全部答完后应按小题累计槽位');
+    check(materialLine.includes('已答2·答对2') && materialLine.includes('本章共74题'), '材料题全部答完后应按小题累计进度');
     check((await materialNav.getAttribute('class')).includes('is-correct') && (await materialNav.getAttribute('aria-label')).includes('已完成'), '材料题导航应显示整组已完成');
     check((await page.locator('.material-card .option.is-graded').count()) === 8, '两道小题的 8 个选项应全部呈现已判分状态');
 
@@ -458,7 +466,7 @@ async function run() {
     check((await partialNav.getAttribute('class')).includes('is-partial') === false, '清除唯一已答小题后导航不应再显示部分完成');
     stored = await readProgress(page);
     assert.deepEqual(stored.chapters.introduction.questions.map((record) => record.id).sort(), ['intro-043', 'intro-044']);
-    console.log('✓ 材料题：共用材料同页展示、槽位统计、分小题判分、部分完成状态与单小题重做正常');
+    console.log('✓ 材料题：共用材料同页展示、计题统计、分小题判分、部分完成状态与单小题重做正常');
 
     await page.goto(`${baseUrl}#/does-not-exist`);
     await page.locator('.center-card').waitFor();
@@ -473,7 +481,7 @@ async function run() {
     let overflow = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
     check(overflow.scroll <= overflow.client + 1, `移动端首页横向溢出：${JSON.stringify(overflow)}`);
     await page.screenshot({ path: path.join(artifactsDir, 'e2e-home-mobile.png'), fullPage: true });
-    await page.locator('.chapter-card').first().locator('a.button.primary').click();
+    await page.locator('.chapter-card[data-chapter-number="1"]').click();
     await page.waitForURL(/#\/practice\/introduction\?seed=.+/);
     await waitForQuestion(page, 'intro-001');
     await page.waitForFunction(() => document.documentElement.clientWidth === 390);

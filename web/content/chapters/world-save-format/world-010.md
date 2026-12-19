@@ -1,6 +1,7 @@
 ---
 id: world-010
 chapter: world-save-format
+author: 徐木弦
 type: essay
 order: 10
 shuffleOptions: false

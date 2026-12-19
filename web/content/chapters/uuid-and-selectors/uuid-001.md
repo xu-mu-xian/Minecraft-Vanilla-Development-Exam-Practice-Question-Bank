@@ -1,6 +1,7 @@
 ---
 id: uuid-001
 chapter: uuid-and-selectors
+author: 徐木弦
 type: single
 order: 1
 shuffleOptions: true

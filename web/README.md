@@ -106,6 +106,7 @@ npm run preview
 ---
 id: intro-002
 chapter: introduction
+author: 徐木弦
 type: single
 title: 下列命令中有语法错误的是
 order: 2
@@ -119,6 +120,7 @@ shuffleOptions: true
 | --- | --- | --- |
 | `id` | 是 | 全局唯一，小写字母、数字或连字符，不能有路径和空格（如 `my-question-1`） |
 | `chapter` | 是 | 必须出现在 `content/course.yml` 的 `chapters[].id` 中 |
+| `author` | 是 | 命题人；非空字符串，显示在每道题上。当前迁移题库全部为「徐木弦」 |
 | `type` | 是 | `single` / `multiple` / `true_false` / `essay` |
 | `title` | 否 | 卡片标题；省略时显示「第 N 题」 |
 | `order` | 否 | 有限数字；按升序排序，没写的排在后面；同值再按 `id` 排序 |
@@ -154,14 +156,14 @@ slots: 2
 | --- | --- | --- |
 | `id` | 是 | 材料题 `id`，小写字母、数字或连字符；不能与任何小题重复 |
 | `chapter` | 是 | 章节 `id`；所有引用该材料的小题必须与之同章 |
-| `title` | 是 | 材料在页面和后续组卷中显示的名称 |
+| `title` | 是 | 材料题内部名称，用于后续组卷或维护；页面不显示该字段，统一显示「根据材料，回答以下 n 个小题」 |
 | `order` | 是 | 与其他大题一起排序的有限数字 |
 | `tags` | 否 | 字符串数组 |
 | `slots` | 是 | 大于等于 1 的整数，且**必须等于关联到该材料的小题数量** |
 
 材料文件 front matter 之后的全部正文是共用材料，构建后在练习页中位于所有小题上方，小题只保留各自的设问，不再重复材料。一组材料构成 `bank.items` 中的一道大题（`kind: "material"`，`questionIds` 按小题 `order` 排序，`slots` 为该组槽位数）；没有 `material` 的小题各自构成一道独立大题（`kind: "question"`，`slots: 1`）。`bank.questions` 仍包含全部 160 道小题，`bank.items` 为 154 道顶层大题。`bank.stats` 同时给出 `questions / items / materials / slots`。当前 5 组材料题拆分出的 11 道小题的 `prompt` 只保留各自设问，材料原文在材料文件的 `prompt` 中；这是为了让同一页只出现一次材料。
 
-提交、判分、反馈、解析和简答保存都绑定到小题 `id`（表单 `data-question-id`、`#answer-feedback-<id>`、`#review-panel-<id>` 等），因此同一页的多个小题互不影响；「重做此题」也只清除当前小题。材料题的导航和工具栏仍按顶层大题编号（如绪论 `第 43 / 71 题`），并标注「本题占 2 个槽位」；本章进度仍按小题/槽位累计。
+提交、判分、反馈、解析和简答保存都绑定到小题 `id`（表单 `data-question-id`、`#answer-feedback-<id>`、`#review-panel-<id>` 等），因此同一页的多个小题互不影响；「重做此题」也只清除当前小题。材料题的导航和工具栏仍按顶层大题编号（如绪论 `第 43 / 71 题`），并标注「本题共 2 题」；本章进度仍按小题累计。`slots`、题目槽位仅作为内部数据结构与抽题计数使用，不在网站页面显示。
 
 构建会校验：`material` 必须指向存在的材料；材料与小题同章；材料 id 不与小题重复且材料 id 唯一；`slots` 必须等于该材料关联的小题数量；材料正文不能为空；未知 front matter 字段会报错。
 
@@ -195,7 +197,9 @@ slots: 2
 - 题目按 `order` 升序排列，没有 `order` 的排在最后，再按 `id` 排序。
 - 图片等媒体放在 `web/content/media/`，构建时会原样复制到 `dist/media/`；在 Markdown 里使用相对路径，例如 `![示意图](media/example.png)`。不要用以 `/` 开头的根绝对路径，否则部署在 GitHub Pages 项目子路径时会找不到。
 
-`course.yml` 里可以声明暂时没有题目的章节；首页会显示「题目待迁移」，进入时显示空状态页（目前只有原书暂无题目的谓词章）。把新的 Markdown 文件放进 `content/chapters/`、需要时在 `content/materials/` 建材料并重新构建即可加入题目。
+`course.yml` 里可以声明暂时没有题目的章节；首页卡片会显示「暂无题目」，进入时显示空状态页（目前只有原书暂无题目的谓词章）。把新的 Markdown 文件放进 `content/chapters/`、需要时在 `content/materials/` 建材料并重新构建即可加入题目。
+
+`course.yml` 的每个章节都要写 `number`：它是按原书章节顺序从 1 连续编号的正整数，构建时会校验顺序与唯一性。首页卡片和练习页都会显示「第 N 章」；卡片只保留编号、标题和开始/继续状态，详细进度放在无障碍标签中，具体题型统计等进入章节后再查看。
 
 ## 选项随机与数据随机
 
@@ -301,7 +305,7 @@ npm run test:e2e
 
 ## 接下来可以怎么添题
 
-1. 在 `content/course.yml` 增加或确认章节 `id`。
+1. 在 `content/course.yml` 增加或确认章节 `id`、按原书顺序排列的 `number` 和标题。
 2. 在 `content/chapters/` 下新建一个 `.md`，写 front matter 和题干、选项/解析（简答写参考答案）。
 3. 若题目需要数据随机，在 `content/generators/` 写生成器并在 front matter 写 `generator`，正文中用 `{{变量}}`。
 4. 运行 `npm run check`，再运行 `npm run preview` 在浏览器里检查题干、选项、正确答案和换种子后的结果。

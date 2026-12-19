@@ -1,6 +1,7 @@
 ---
 id: intro-017
 chapter: introduction
+author: 徐木弦
 type: single
 order: 17
 shuffleOptions: true

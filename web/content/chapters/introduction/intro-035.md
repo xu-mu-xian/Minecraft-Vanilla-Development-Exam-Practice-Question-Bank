@@ -1,6 +1,7 @@
 ---
 id: intro-035
 chapter: introduction
+author: 徐木弦
 type: single
 order: 35
 shuffleOptions: true

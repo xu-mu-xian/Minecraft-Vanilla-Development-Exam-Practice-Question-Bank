@@ -1,6 +1,7 @@
 ---
 id: model-004
 chapter: models
+author: 徐木弦
 type: single
 order: 4
 shuffleOptions: false

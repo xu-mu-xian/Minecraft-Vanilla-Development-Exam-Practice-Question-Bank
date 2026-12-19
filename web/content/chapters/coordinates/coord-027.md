@@ -1,6 +1,7 @@
 ---
 id: coord-027
 chapter: coordinates
+author: 徐木弦
 type: single
 order: 27
 shuffleOptions: true

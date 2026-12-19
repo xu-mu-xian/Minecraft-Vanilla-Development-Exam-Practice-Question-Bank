@@ -1,6 +1,7 @@
 ---
 id: world-007
 chapter: world-save-format
+author: 徐木弦
 type: essay
 order: 7
 shuffleOptions: false

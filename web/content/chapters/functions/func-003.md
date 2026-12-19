@@ -1,6 +1,7 @@
 ---
 id: func-003
 chapter: functions
+author: 徐木弦
 type: essay
 order: 3
 shuffleOptions: false

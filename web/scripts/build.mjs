@@ -27,10 +27,10 @@ const DIST_DIR = path.join(WEB_ROOT, 'dist');
 const KATEX_DIST_DIR = path.join(WEB_ROOT, 'node_modules', 'katex', 'dist');
 
 const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
-const QUESTION_KEYS = new Set(['id', 'chapter', 'type', 'title', 'order', 'tags', 'shuffleOptions', 'generator', 'material']);
+const QUESTION_KEYS = new Set(['id', 'chapter', 'type', 'title', 'author', 'order', 'tags', 'shuffleOptions', 'generator', 'material']);
 const MATERIAL_KEYS = new Set(['id', 'chapter', 'title', 'order', 'tags', 'slots']);
 const COURSE_KEYS = new Set(['title', 'description', 'chapters']);
-const CHAPTER_KEYS = new Set(['id', 'title', 'description']);
+const CHAPTER_KEYS = new Set(['id', 'number', 'title', 'description']);
 const SECTION_NAMES = new Set(['选项', '解析', '参考答案']);
 
 function toPosix(file) {
@@ -130,6 +130,7 @@ async function loadCourse() {
 
   const chapters = [];
   const chapterIds = new Set();
+  const chapterNumbers = new Set();
   raw.chapters.forEach((entry, index) => {
     const label = `chapters[${index}]`;
     if (!isPlainObject(entry)) {
@@ -145,6 +146,15 @@ async function loadCourse() {
     if (chapterIds.has(entry.id)) {
       throw new Error(`${toPosix(COURSE_FILE)} 里章节 id 重复：${entry.id}`);
     }
+    if (!Number.isInteger(entry.number) || entry.number < 1) {
+      throw new Error(`${toPosix(COURSE_FILE)} 的 ${label}.number 必须是正整数（原书章节编号）`);
+    }
+    if (entry.number !== index + 1) {
+      throw new Error(`${toPosix(COURSE_FILE)} 的 ${label}.number 应为 ${index + 1}，章节按原书顺序从 1 开始连续编号`);
+    }
+    if (chapterNumbers.has(entry.number)) {
+      throw new Error(`${toPosix(COURSE_FILE)} 里章节 number 重复：${entry.number}`);
+    }
     if (typeof entry.title !== 'string' || entry.title.trim().length === 0) {
       throw new Error(`${toPosix(COURSE_FILE)} 的 ${label}.title 必须是非空字符串`);
     }
@@ -152,8 +162,10 @@ async function loadCourse() {
       throw new Error(`${toPosix(COURSE_FILE)} 的 ${label}.description 必须是字符串`);
     }
     chapterIds.add(entry.id);
+    chapterNumbers.add(entry.number);
     chapters.push({
       id: entry.id,
+      number: entry.number,
       title: entry.title.trim(),
       description: entry.description?.trim() ?? '',
     });
@@ -306,6 +318,12 @@ function parseQuestionFile(source, file, chapterIds, errors) {
     title = typeof data.title === 'string' ? data.title.trim() : '';
   }
 
+  let author = '';
+  if (typeof data.author === 'string') {
+    author = data.author.trim();
+  }
+  check(typeof data.author === 'string' && author.length > 0, 'author（命题人）必须是非空字符串');
+
   let order = null;
   if (data.order !== undefined) {
     check(typeof data.order === 'number' && Number.isFinite(data.order), 'order 必须是有限数字');
@@ -437,6 +455,7 @@ function parseQuestionFile(source, file, chapterIds, errors) {
     chapter: data.chapter,
     type: data.type,
     title,
+    author,
     order,
     tags,
     shuffleOptions,

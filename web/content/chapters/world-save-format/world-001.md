@@ -1,6 +1,7 @@
 ---
 id: world-001
 chapter: world-save-format
+author: 徐木弦
 type: single
 order: 1
 shuffleOptions: false

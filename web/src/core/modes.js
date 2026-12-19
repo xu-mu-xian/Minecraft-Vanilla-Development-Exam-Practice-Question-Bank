@@ -87,7 +87,7 @@ export function summarizeSelection(items, questionById) {
  */
 export function sampleBySlots(items, targetSlots, rng) {
   if (!Number.isInteger(targetSlots) || targetSlots < 0) {
-    throw new Error('槽位数量必须是非负整数。');
+    throw new Error('题目数量必须是非负整数。');
   }
   if (targetSlots === 0) {
     return [];
@@ -159,10 +159,10 @@ export function normalizeRandomRequest(choiceRaw, essayRaw) {
   const choiceSlots = choice.present ? choice.value : 0;
   const essayCount = essay.present ? essay.value : 0;
   if (choiceSlots + essayCount === 0) {
-    return { error: '请至少抽取 1 个题目槽位。' };
+    return { error: '请至少抽取 1 题。' };
   }
   if (choiceSlots + essayCount > RANDOM_RULES.maxSlots) {
-    return { error: `单次最多抽取 ${RANDOM_RULES.maxSlots} 个题目槽位，请调低数量。` };
+    return { error: `单次最多抽取 ${RANDOM_RULES.maxSlots} 题，请调低数量。` };
   }
   return { unrestrictedTotal: null, choiceSlots, essayCount };
 }
@@ -173,7 +173,7 @@ export function drawExam(bank, seed) {
   const rng = createRng(`${seed}:exam`);
   const choiceItems = sampleBySlots(pools.choice, EXAM_RULES.choiceSlots, rng);
   if (!choiceItems) {
-    throw new Error(`题库中的选择题不足，无法凑齐 ${EXAM_RULES.choiceSlots} 个选择题槽位。`);
+    throw new Error(`题库中的选择题不足，无法凑齐 ${EXAM_RULES.choiceSlots} 道选择题。`);
   }
   if (pools.essay.length < EXAM_RULES.essayCount) {
     throw new Error(`题库中的大题不足，无法凑齐 ${EXAM_RULES.essayCount} 道大题。`);
@@ -184,7 +184,7 @@ export function drawExam(bank, seed) {
   const items = [...orderedChoice, ...orderedEssay];
   const summary = summarizeSelection(items, questionById);
   if (summary.slots !== EXAM_RULES.totalSlots) {
-    throw new Error(`试卷槽位数量异常：应为 ${EXAM_RULES.totalSlots}，实际为 ${summary.slots}。`);
+    throw new Error(`试卷题目数量异常：应为 ${EXAM_RULES.totalSlots} 题，实际为 ${summary.slots} 题。`);
   }
   return {
     mode: 'exam',
@@ -209,7 +209,7 @@ export function drawRandom(bank, { seed, choiceSlots = null, essayCount = null }
   if (request.unrestrictedTotal !== null) {
     const picked = sampleBySlots(bank.items, request.unrestrictedTotal, rng);
     if (!picked) {
-      throw new Error(`题库中的题目不足，无法抽取 ${request.unrestrictedTotal} 个槽位。`);
+      throw new Error(`题库中的题目不足，无法抽取 ${request.unrestrictedTotal} 题。`);
     }
     const items = rng.shuffle(picked);
     return {
@@ -231,14 +231,14 @@ export function drawRandom(bank, { seed, choiceSlots = null, essayCount = null }
   const selectedChoice = choiceRequested > 0 ? sampleBySlots(pools.choice, choiceRequested, rng) : [];
   if (selectedChoice === null) {
     const available = pools.choice.reduce((sum, item) => sum + item.slots, 0);
-    throw new Error(`题库目前有 ${available} 个选择题槽位，无法抽取 ${choiceRequested} 个槽位。`);
+    throw new Error(`题库目前有 ${available} 道选择题，无法抽取 ${choiceRequested} 道选择题。`);
   }
   const choiceItems = rng.shuffle(selectedChoice);
   const essayItems = rng.shuffle(selectedEssays);
   const items = [...choiceItems, ...essayItems];
   const summary = summarizeSelection(items, questionById);
   if (summary.slots > RANDOM_RULES.maxSlots) {
-    throw new Error(`单次最多抽取 ${RANDOM_RULES.maxSlots} 个题目槽位，请调低数量。`);
+    throw new Error(`单次最多抽取 ${RANDOM_RULES.maxSlots} 题，请调低数量。`);
   }
   if (summary.slots !== choiceRequested + essayRequested) {
     throw new Error('抽题数量与请求不一致，请重试。');
