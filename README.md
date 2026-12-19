@@ -29,6 +29,7 @@ npm run preview
 
 ## 文档
 
+- 手动加题、改题、材料题与本地验收规范（推荐先读）：[`web/docs/题目录入规范.md`](web/docs/题目录入规范.md)
 - 题目 Markdown 格式、生成器写法、随机规则与测试说明：[`web/README.md`](web/README.md)
 - 原书疑点与迁移处理记录：[`原书疑点.txt`](原书疑点.txt)
 - 共用材料题的材料文件：[`web/content/materials/`](web/content/materials/)

@@ -8,26 +8,52 @@ import { generators } from '../.generated/generators.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const bank = JSON.parse(await readFile(path.join(root, 'dist', 'data', 'bank.json'), 'utf8'));
-const intro = bank.questions.filter((question) => question.chapter === 'introduction');
-const coordinates = bank.questions.filter((question) => question.chapter === 'coordinates');
-const uuidSelector = bank.questions.filter((question) => question.chapter === 'uuid-and-selectors');
-const nbtFormat = bank.questions.filter((question) => question.chapter === 'nbt-format');
-const textComponents = bank.questions.filter((question) => question.chapter === 'text-components-and-chat-types');
-const worldSaveFormat = bank.questions.filter((question) => question.chapter === 'world-save-format');
-const scoreboard = bank.questions.filter((question) => question.chapter === 'scoreboard');
-const executeChapter = bank.questions.filter((question) => question.chapter === 'execute');
-const textures = bank.questions.filter((question) => question.chapter === 'textures');
-const models = bank.questions.filter((question) => question.chapter === 'models');
-const fonts = bank.questions.filter((question) => question.chapter === 'fonts');
-const sounds = bank.questions.filter((question) => question.chapter === 'sounds');
-const functions = bank.questions.filter((question) => question.chapter === 'functions');
-const predicates = bank.questions.filter((question) => question.chapter === 'predicates');
-const advancements = bank.questions.filter((question) => question.chapter === 'advancements');
-const recipes = bank.questions.filter((question) => question.chapter === 'recipes');
-const enchantments = bank.questions.filter((question) => question.chapter === 'enchantments');
-const miscContentFormats = bank.questions.filter((question) => question.chapter === 'misc-content-formats');
-const worldGeneration = bank.questions.filter((question) => question.chapter === 'world-generation');
-const migrated = bank.questions;
+// 这组测试锁住原书迁移的 160 道基线题。以后手动新增的题目不在这里断言，
+// 由构建校验和新题自己的实测负责；请不要删除或改动这些既有题目的 id。
+const range = (prefix, start, end) => Array.from(
+  { length: end - start + 1 },
+  (_, index) => `${prefix}-${String(start + index).padStart(3, '0')}`,
+);
+const BASELINE_IDS = new Set([
+  ...range('intro', 1, 74),
+  ...range('coord', 1, 31),
+  'uuid-001',
+  ...range('nbt', 1, 2),
+  ...range('text', 1, 5),
+  ...range('world', 1, 11),
+  ...range('score', 1, 2),
+  ...range('exec', 1, 6),
+  'tex-001',
+  ...range('model', 1, 5),
+  ...range('font', 1, 4),
+  ...range('sound', 1, 2),
+  ...range('func', 1, 3),
+  ...range('adv', 1, 2),
+  'recipe-001',
+  'enchant-001',
+  ...range('misc', 1, 5),
+  ...range('worldgen', 1, 4),
+]);
+const migrated = bank.questions.filter((question) => BASELINE_IDS.has(question.id));
+const intro = migrated.filter((question) => question.chapter === 'introduction');
+const coordinates = migrated.filter((question) => question.chapter === 'coordinates');
+const uuidSelector = migrated.filter((question) => question.chapter === 'uuid-and-selectors');
+const nbtFormat = migrated.filter((question) => question.chapter === 'nbt-format');
+const textComponents = migrated.filter((question) => question.chapter === 'text-components-and-chat-types');
+const worldSaveFormat = migrated.filter((question) => question.chapter === 'world-save-format');
+const scoreboard = migrated.filter((question) => question.chapter === 'scoreboard');
+const executeChapter = migrated.filter((question) => question.chapter === 'execute');
+const textures = migrated.filter((question) => question.chapter === 'textures');
+const models = migrated.filter((question) => question.chapter === 'models');
+const fonts = migrated.filter((question) => question.chapter === 'fonts');
+const sounds = migrated.filter((question) => question.chapter === 'sounds');
+const functions = migrated.filter((question) => question.chapter === 'functions');
+const predicates = migrated.filter((question) => question.chapter === 'predicates');
+const advancements = migrated.filter((question) => question.chapter === 'advancements');
+const recipes = migrated.filter((question) => question.chapter === 'recipes');
+const enchantments = migrated.filter((question) => question.chapter === 'enchantments');
+const miscContentFormats = migrated.filter((question) => question.chapter === 'misc-content-formats');
+const worldGeneration = migrated.filter((question) => question.chapter === 'world-generation');
 const byId = new Map(migrated.map((question) => [question.id, question]));
 const items = bank.items;
 const materials = items.filter((item) => item.kind === 'material');
@@ -49,47 +75,51 @@ test('按原书划分出 19 个章节，已录入全部 160 道小题与 154 道
   assert.equal(bank.schemaVersion, 2);
   assert.equal(bank.course.title, '徐木弦 Minecraft 原版技术性开发教程 ● 题库网站');
   assert.equal(bank.course.description, '本站为徐木弦 Minecraft 原版技术性开发教程配套网站，收录社区内与命令、数据包、资源包等原版开发有关的题目。');
-  assert.deepEqual(bank.stats, {
-    chapters: 19,
-    questions: 160,
-    items: 154,
-    materials: 5,
-    slots: 160,
-    byType: { single: 123, multiple: 0, true_false: 0, essay: 37 },
+  assert.deepEqual(Object.keys(bank.stats.byType), ['single', 'multiple', 'true_false', 'essay']);
+  assert.equal(bank.stats.chapters, bank.course.chapters.length);
+  assert.equal(bank.stats.questions, bank.questions.length);
+  assert.equal(bank.stats.items, items.length);
+  assert.equal(bank.stats.materials, materials.length);
+  assert.equal(bank.stats.slots, items.reduce((sum, item) => sum + item.slots, 0));
+  assert.deepEqual(bank.stats.byType, {
+    single: bank.questions.filter((question) => question.type === 'single').length,
+    multiple: bank.questions.filter((question) => question.type === 'multiple').length,
+    true_false: bank.questions.filter((question) => question.type === 'true_false').length,
+    essay: bank.questions.filter((question) => question.type === 'essay').length,
   });
-  assert.equal(items.length, 154);
-  assert.equal(materials.length, 5);
-  assert.equal(items.reduce((sum, item) => sum + item.slots, 0), 160);
-  assert.deepEqual(bank.course.chapters.map((chapter) => chapter.id), [
+  assert.ok(bank.stats.chapters >= 19, '章节数不应少于原书迁移时的 19 章');
+  assert.ok(bank.stats.questions >= 160, '题目数不应少于原书迁移时的 160 题');
+  assert.ok(bank.stats.items >= 154, '大题数不应少于原书迁移时的 154 道');
+  assert.ok(bank.stats.slots >= 160, '计题总数不应少于原书迁移时的 160 题');
+  assert.ok(materials.length >= 5, '材料题组数不应少于原书迁移时的 5 组');
+  const baselineChapterIds = [
     'introduction', 'coordinates', 'uuid-and-selectors', 'nbt-format',
     'text-components-and-chat-types', 'world-save-format', 'scoreboard', 'execute',
     'textures', 'models', 'fonts', 'sounds', 'functions', 'predicates', 'advancements',
     'recipes', 'enchantments', 'misc-content-formats', 'world-generation',
-  ]);
-  assert.equal(bank.course.chapters[0].title, '绪论');
-  assert.equal(bank.course.chapters[1].title, '坐标');
-  assert.equal(bank.course.chapters[2].title, 'UUID与目标选择器');
-  assert.equal(bank.course.chapters[3].title, 'NBT格式');
-  assert.equal(bank.course.chapters[4].title, '文本组件与聊天类型');
-  assert.equal(bank.course.chapters[5].title, '存档格式');
-  assert.equal(bank.course.chapters[6].title, '记分板');
-  assert.equal(bank.course.chapters[7].title, '命令/execute');
-  assert.equal(bank.course.chapters[8].title, '纹理');
-  assert.equal(bank.course.chapters[9].title, '模型');
-  assert.equal(bank.course.chapters[10].title, '字体');
-  assert.equal(bank.course.chapters[11].title, '声音');
-  assert.equal(bank.course.chapters[12].title, '函数');
-  assert.equal(bank.course.chapters[13].title, '谓词');
-  assert.equal(bank.course.chapters[14].title, '进度');
-  assert.equal(bank.course.chapters[15].title, '配方');
-  assert.equal(bank.course.chapters[16].title, '魔咒');
-  assert.equal(bank.course.chapters[17].title, '杂项游戏内容定义格式');
-  assert.equal(bank.course.chapters[18].title, '自定义世界生成');
+  ];
+  const baselineChapterTitles = [
+    '绪论', '坐标', 'UUID与目标选择器', 'NBT格式', '文本组件与聊天类型',
+    '存档格式', '记分板', '命令/execute', '纹理', '模型', '字体', '声音', '函数',
+    '谓词', '进度', '配方', '魔咒', '杂项游戏内容定义格式', '自定义世界生成',
+  ];
   assert.deepEqual(
-    bank.course.chapters.map((chapter) => chapter.number),
-    Array.from({ length: 19 }, (_, index) => index + 1),
+    bank.course.chapters.slice(0, baselineChapterIds.length).map((chapter) => chapter.id),
+    baselineChapterIds,
+    '原书迁移的前 19 章顺序应保持不变；新章节请追加在后面',
+  );
+  assert.deepEqual(
+    bank.course.chapters.slice(0, baselineChapterIds.length).map((chapter) => chapter.title),
+    baselineChapterTitles,
+  );
+  assert.deepEqual(
+    bank.course.chapters.slice(0, baselineChapterIds.length).map((chapter) => chapter.number),
+    Array.from({ length: baselineChapterIds.length }, (_, index) => index + 1),
     '章节应带按原书顺序从 1 连续编号的 number 字段',
   );
+  bank.course.chapters.forEach((chapter, index) => {
+    assert.equal(chapter.number, index + 1, '全部章节（包括新增章节）应从 1 连续编号');
+  });
   assert.equal(intro.length, 74);
   assert.deepEqual(intro.map((question) => question.id), Array.from({ length: 74 }, (_, index) => `intro-${String(index + 1).padStart(3, '0')}`));
   assert.equal(coordinates.length, 31);
@@ -119,9 +149,13 @@ test('按原书划分出 19 个章节，已录入全部 160 道小题与 154 道
 });
 
 test('5 组共用材料的小题在同一道大题内，题目槽位等于所包含的小题数', () => {
-  assert.deepEqual(materials.map((item) => item.id), [
+  const baselineMaterialIds = [
     'intro-datapack-layout', 'intro-debug-screen', 'intro-player-loading', 'nbt-game-storage', 'font-unifont-glyph',
-  ]);
+  ];
+  assert.deepEqual(
+    materials.filter((item) => baselineMaterialIds.includes(item.id)).map((item) => item.id),
+    baselineMaterialIds,
+  );
   const expected = new Map([
     ['intro-datapack-layout', ['intro-043', 'intro-044']],
     ['intro-debug-screen', ['intro-053', 'intro-054']],
@@ -130,13 +164,14 @@ test('5 组共用材料的小题在同一道大题内，题目槽位等于所包
     ['font-unifont-glyph', ['font-001', 'font-002', 'font-003']],
   ]);
   const itemIds = new Set();
+  const allById = new Map(bank.questions.map((question) => [question.id, question]));
   for (const item of items) {
     assert.ok(!itemIds.has(item.id), `大题 id 不应重复：${item.id}`);
     itemIds.add(item.id);
     assert.equal(item.questionIds.length, item.slots, `${item.id} 的 slots 必须等于所含小题数`);
     assert.ok(item.questionIds.length >= 1);
     for (const childId of item.questionIds) {
-      const child = byId.get(childId);
+      const child = allById.get(childId);
       assert.ok(child, `${item.id} 引用了不存在的小题 ${childId}`);
       assert.equal(child.chapter, item.chapter);
       if (item.kind === 'material') {
@@ -147,18 +182,22 @@ test('5 组共用材料的小题在同一道大题内，题目槽位等于所包
       }
     }
   }
-  assert.deepEqual(items.filter((item) => item.kind === 'question').length, 149);
+  assert.ok(items.filter((item) => item.kind === 'question').length >= 149);
   for (const [id, childIds] of expected) {
     const item = materialById.get(id);
     assert.ok(item, `缺少材料题 ${id}`);
-    assert.deepEqual(item.questionIds, childIds);
+    assert.deepEqual(
+      item.questionIds.slice(0, childIds.length),
+      childIds,
+      `${id} 的既有小题应保持原顺序，新小题追加在后`,
+    );
     assert.equal(item.slots, childIds.length);
     assert.ok(item.title && item.prompt.trim().length > 0);
     assert.equal(item.order, byId.get(childIds[0]).order);
   }
-  assert.equal(items.filter((item) => item.chapter === 'introduction').length, 71);
-  assert.equal(items.filter((item) => item.chapter === 'nbt-format').length, 1);
-  assert.equal(items.filter((item) => item.chapter === 'fonts').length, 2);
+  assert.ok(items.filter((item) => item.chapter === 'introduction').length >= 71);
+  assert.ok(items.filter((item) => item.chapter === 'nbt-format').length >= 1);
+  assert.ok(items.filter((item) => item.chapter === 'fonts').length >= 2);
   assert.deepEqual(migrated.filter((question) => question.material).length, 11);
 });
 

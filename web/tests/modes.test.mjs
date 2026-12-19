@@ -33,11 +33,14 @@ test('考试规则固定为 47 个槽位：40 个选择题 + 7 道大题，每�
   assert.deepEqual(RANDOM_RULES, { defaultSlots: 5, maxSlots: 50 });
 });
 
-test('模块池把 154 道大题完整分为 123 槽位的选择题与 37 道大题', () => {
+test('模块池按题型完整覆盖当前题库，并与题库统计一致', () => {
   const pools = getModulePools(bank);
   assert.equal(pools.choice.length + pools.essay.length, bank.items.length);
-  assert.equal(pools.choice.reduce((sum, item) => sum + item.slots, 0), 123);
-  assert.equal(pools.essay.length, 37);
+  const choiceSlots = bank.stats.byType.single + bank.stats.byType.multiple + bank.stats.byType.true_false;
+  assert.equal(pools.choice.reduce((sum, item) => sum + item.slots, 0), choiceSlots);
+  assert.equal(pools.essay.length, bank.stats.byType.essay);
+  assert.ok(choiceSlots >= 123, '选择题槽位不应少于原书迁移时的 123');
+  assert.ok(pools.essay.length >= 37, '简答大题不应少于原书迁移时的 37');
   for (const item of pools.choice) {
     assert.equal(classifyItem(item, questionById), 'choice');
   }
@@ -45,8 +48,10 @@ test('模块池把 154 道大题完整分为 123 槽位的选择题与 37 道大
     assert.equal(classifyItem(item, questionById), 'essay');
   }
   const summary = summarizeSelection([...pools.choice, ...pools.essay], questionById);
-  assert.equal(summary.slots, 160);
-  assert.equal(summary.materialGroups, 5);
+  assert.equal(summary.slots, bank.stats.slots);
+  assert.equal(summary.materialGroups, bank.stats.materials);
+  assert.ok(summary.slots >= 160);
+  assert.ok(summary.materialGroups >= 5);
 });
 
 test('考试抽题恰好占 47 个槽位，前 40 个是选择题槽位、后 7 道是大题', () => {
@@ -131,9 +136,10 @@ test('材料题按整组抽取，槽位总数精确且不超过单次 50 槽上�
       assert.ok(item.questionIds.length === item.slots);
     }
   }
-  const allEssays = drawRandom(bank, { seed: 'all-essays', choiceSlots: null, essayCount: 37 });
-  assert.equal(allEssays.summary.slots, 37);
-  assert.equal(allEssays.summary.essayCount, 37);
+  const essayPoolSize = getModulePools(bank).essay.length;
+  const allEssays = drawRandom(bank, { seed: 'all-essays', choiceSlots: null, essayCount: essayPoolSize });
+  assert.equal(allEssays.summary.slots, essayPoolSize);
+  assert.equal(allEssays.summary.essayCount, essayPoolSize);
   const impossible = sampleBySlots(
     [{ id: 'a', slots: 2 }, { id: 'b', slots: 3 }],
     4,
@@ -159,9 +165,10 @@ test('随机掉落输入校验拒绝非法、全零与超上限请求', () => {
     () => drawRandom(essayOnlyBank, { seed: 'no-choice-pool', choiceSlots: 3, essayCount: 0 }),
     /题库目前有 0 道选择题/,
   );
+  const tooManyEssays = getModulePools(bank).essay.length + 1;
   assert.throws(
-    () => drawRandom(bank, { seed: 'too-many-essay', choiceSlots: 0, essayCount: 38 }),
-    /题库目前只有 37 道大题/,
+    () => drawRandom(bank, { seed: 'too-many-essay', choiceSlots: 0, essayCount: tooManyEssays }),
+    /题库目前只有 \d+ 道大题/,
   );
   assert.throws(
     () => drawRandom(bank, { seed: 'over-cap', choiceSlots: 30, essayCount: 21 }),
