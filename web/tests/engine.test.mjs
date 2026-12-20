@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { instantiateQuestion } from '../src/core/engine.js';
+import { renderMarkdown } from '../src/markdown.js';
 
 function inspectOptions(instance) {
   return instance.options.map((option) => `${option.label}:${option.text}:${option.correct ? '1' : '0'}`);
@@ -100,7 +101,7 @@ test('只给生成器种子相同的输入，数据变化时答案和选项同�
   assert.ok(answers.size > 1, '生成器应当随种子产生不同的数据');
 });
 
-test('多选题允许多个正确项，生成的值会先经过 HTML 转义', () => {
+test('多选题允许多个正确项，生成器值按原始 Markdown 传递并由渲染器安全处理', () => {
   const instance = instantiateQuestion({
     id: 'multi',
     type: 'multiple',
@@ -122,8 +123,11 @@ test('多选题允许多个正确项，生成的值会先经过 HTML 转义', ()
     seed: 'multi-seed',
   });
   assert.equal(instance.options.filter((option) => option.correct).length, 2);
-  assert.ok(instance.options.some((option) => option.text === '&lt;script&gt;alert(1)&lt;/script&gt;'));
-  assert.ok(!instance.options.some((option) => option.text.includes('<script>')));
+  const rawOption = instance.options.find((option) => option.text === '<script>alert(1)</script>');
+  assert.ok(rawOption, '实例化阶段应保留原始 Markdown 文本，由渲染层统一处理');
+  const rendered = renderMarkdown(rawOption.text);
+  assert.ok(rendered.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
+  assert.ok(!rendered.includes('<script>'));
 });
 
 test('简答题可以没有选项，并返回参考答案', () => {

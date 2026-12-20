@@ -4,7 +4,9 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { instantiateQuestion } from '../src/core/engine.js';
+import { renderMarkdown } from '../src/markdown.js';
 import { generators } from '../.generated/generators.js';
+import { JAVA_GAME_RULES } from '../content/generators/intro-006.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const bank = JSON.parse(await readFile(path.join(root, 'dist', 'data', 'bank.json'), 'utf8'));
@@ -352,6 +354,107 @@ test('intro-002 的题干方向、命令选项与解析随种子变化，且恰�
   assert.deepEqual([...seenFamilies].sort(), [...commandFamilies].sort(), '11 个命令族都应在随机池中出现');
   assert.deepEqual([...validFamilies].sort(), [...commandFamilies].sort(), '每个命令族都应有合法候选项');
   assert.deepEqual([...invalidFamilies].sort(), [...commandFamilies].sort(), '每个命令族都应有语法错误候选项');
+});
+
+test('intro-006 随机覆盖全部 59 条 Java 游戏规则，值类型与选项、解析一致', () => {
+  const question = byId.get('intro-006');
+  assert.equal(question.generator, 'intro-006');
+  assert.equal(question.type, 'single');
+  assert.equal(question.options, undefined, '生成器题的选项应来自生成器返回值');
+  assert.ok(question.prompt.includes('{{ruleId}}') && question.prompt.includes('{{ruleName}}'));
+  assert.ok(question.analysis.includes('{{explanation}}'));
+
+  const rules = new Map(JAVA_GAME_RULES.map((rule) => [rule.id, rule]));
+  assert.equal(JAVA_GAME_RULES.length, 59, 'Java 版游戏规则表应有 59 条');
+  assert.equal(rules.size, 59, '游戏规则 id 不应重复');
+  assert.equal([...rules.values()].filter((rule) => rule.kind === 'boolean').length, 47);
+  assert.equal([...rules.values()].filter((rule) => rule.kind === 'integer').length, 12);
+
+  const seen = new Set();
+  const answers = new Set();
+  const booleanAnswers = new Set();
+  const correctLabels = new Set();
+  const distractorValues = new Set();
+
+  for (let index = 0; index < 1000; index += 1) {
+    const instance = instantiateQuestion(question, { generators, seed: `intro006-${index}` });
+    const match = instance.prompt.match(/^在 Java 版中，游戏规则 `([a-z_]+)`（(.+?)）接受的值可以是$/);
+    assert.ok(match, `题干格式不正确：${instance.prompt}`);
+    const rule = rules.get(match[1]);
+    assert.ok(rule, `题干出现了表外的游戏规则：${match[1]}`);
+    assert.equal(match[2], rule.name, '题干中的中文名应与规则表一致');
+    seen.add(rule.id);
+
+    assert.equal(instance.options.length, 4, '每题应有 4 个选项');
+    assert.equal(new Set(instance.options.map((option) => option.text)).size, 4, '四个选项值应互不相同');
+    assert.ok(instance.options.every((option) => /^`[^`]+`$/.test(option.text)), '选项值应写成行内代码');
+    const correct = instance.options.filter((option) => option.correct);
+    assert.equal(correct.length, 1, '应当恰好只有一个正确选项');
+    const correctValue = correct[0].text.slice(1, -1);
+
+    if (rule.kind === 'boolean') {
+      assert.ok(['true', 'false'].includes(correctValue), '布尔型规则的正确答案应是 true 或 false');
+      booleanAnswers.add(correctValue);
+      for (const option of instance.options) {
+        if (option.correct) continue;
+        const value = option.text.slice(1, -1);
+        assert.equal(['true', 'false'].includes(value), false, '没被选为答案的布尔值不能作为干扰项，否则会有两个正确选项');
+        distractorValues.add(value);
+      }
+    } else {
+      assert.equal(correctValue, String(rule.defaultValue), '整型规则应使用该规则的默认值作为合法答案');
+      assert.match(correctValue, /^-?\d+$/, '整型规则的正确答案应是整数');
+      for (const option of instance.options) {
+        if (option.correct) continue;
+        const value = option.text.slice(1, -1);
+        assert.equal(/^-?\d+$/.test(value), false, '整型规则的其他选项不能也是整数');
+        distractorValues.add(value);
+      }
+    }
+
+    const explanationLines = instance.analysis.split('\n').filter((line) => line.startsWith('- '));
+    assert.equal(explanationLines.length, 4, '解析应逐条说明四个选项');
+    for (const line of explanationLines) {
+      const parsed = line.match(/^- `([^`]+)`：(合法|非法)。/);
+      assert.ok(parsed, `无法解析解析行：${line}`);
+      const option = instance.options.find((entry) => entry.text === `\`${parsed[1]}\``);
+      assert.ok(option, `解析提到的值 ${parsed[1]} 应在选项中`);
+      assert.equal(parsed[2] === '合法', option.correct, `解析对 ${parsed[1]} 的判断应与正确标记一致`);
+    }
+    assert.ok(instance.analysis.includes(`\`${rule.id}\``), '解析应写明游戏规则 id');
+    assert.ok(instance.analysis.includes(rule.name), '解析应写明游戏规则中文名');
+    assert.ok(instance.analysis.includes('默认值为 `' + String(rule.defaultValue) + '`'), '解析应写明默认值');
+    assert.ok(instance.analysis.includes(rule.kind === 'boolean' ? '布尔型游戏规则' : '整型游戏规则'));
+    if (rule.experimental) assert.ok(instance.analysis.includes('矿车改进'), '实验性规则应注明实验性内容');
+    assert.equal(instance.prompt.includes('{{'), false);
+    assert.equal(instance.analysis.includes('{{'), false);
+
+    correctLabels.add(correct[0].label);
+    answers.add(correctValue);
+  }
+
+  assert.equal(seen.size, 59, '1000 个种子应覆盖全部 59 条 Java 版游戏规则');
+  assert.deepEqual([...seen].sort(), [...rules.keys()].sort());
+  assert.deepEqual([...booleanAnswers].sort(), ['false', 'true'], '布尔型规则应随机出现 true 和 false 两种答案');
+  assert.ok(answers.size > 2, '正确答案应随规则随机变化');
+  assert.ok(correctLabels.size > 1, '正确选项的位置应随选项重排而变化');
+  assert.ok(distractorValues.size > 6, '干扰项应从多个错误类型候选中随机抽取');
+});
+
+test('intro-007 的语法解析在代码块中保留 < > 尖括号，不会被二次转义', () => {
+  const question = byId.get('intro-007');
+  assert.equal(question.generator, 'intro-007');
+  for (const seed of ['intro007-a', 'intro007-b', 'intro007-c', 'intro007-d']) {
+    const instance = instantiateQuestion(question, { generators, seed });
+    assert.ok(instance.analysis.includes('<targets>'));
+    assert.ok(instance.analysis.includes('<reason>'));
+    const html = renderMarkdown(instance.analysis);
+    assert.ok(html.includes('&lt;targets&gt;'), '渲染后的 HTML 应只转义一次，浏览器才能显示 <targets>');
+    assert.ok(html.includes('&lt;reason&gt;'));
+    assert.ok(!html.includes('&amp;lt;'), '不能把尖括号二次转义成字面量 &lt;');
+    assert.ok(!html.includes('&amp;gt;'));
+    assert.ok(!html.includes('<targets>'), '未转义的尖括号不应直接出现在 HTML 中');
+  }
 });
 
 test('只有顺序有语义的题目固定选项，其余静态单选题随种子重排', () => {

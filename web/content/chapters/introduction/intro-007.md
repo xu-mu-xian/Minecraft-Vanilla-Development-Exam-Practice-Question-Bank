@@ -5,35 +5,29 @@ author: 徐木弦
 type: single
 order: 7
 shuffleOptions: true
+generator: intro-007
 ---
 
-下列服务器命令中对服务器玩家进行处理的同时不能给予一定理由的是
-
-## 选项
-
-- `/pardon` {correct}
-- `/ban`
-- `/ban-ip`
-- `/kick`
+下列服务器命令中对服务器玩家进行处理的同时 **{{question}}** 给予一定理由的是
 
 ## 解析
 
 四条命令的语法分别为：
 
 ```
-pardon <targets>
+{{correct_syntax}}
 ```
 
 ```
-ban <targets> [<reason>]
+{{wrong_syntax_1}}
 ```
 
 ```
-ban-ip <target> [<reason>]
+{{wrong_syntax_2}}
 ```
 
 ```
-kick <target> [<reason>]
+{{wrong_syntax_3}}
 ```
 
-可见，只有 `/pardon` 的语法中没有理由这一可用参数。
+可见，只有 `{{correct_answer}}` 的语法中{{has}}理由这一可用参数。

@@ -1,4 +1,4 @@
-import { createRng, interpolateHtml } from './random.js';
+import { createRng, interpolateMarkdown } from './random.js';
 
 export const QUESTION_TYPES = Object.freeze(['single', 'multiple', 'true_false', 'essay']);
 export const CHOICE_TYPES = Object.freeze(['single', 'multiple', 'true_false']);
@@ -75,7 +75,7 @@ export function instantiateQuestion(question, { generators = {}, seed = 'seed' }
     if (typeof value !== 'string') {
       throw new Error(`题目 ${questionId} 的${label}必须是字符串`);
     }
-    return generatorName ? interpolateHtml(value, vars, `${label}（题目 ${questionId}）`) : value;
+    return generatorName ? interpolateMarkdown(value, vars, `${label}（题目 ${questionId}）`) : value;
   }
 
   const prompt = fill(question.prompt, '题干');

@@ -1,21 +1,15 @@
 ---
 id: intro-006
 chapter: introduction
-author: 徐木弦
+author: DeepSeek
 type: single
 order: 6
 shuffleOptions: true
+generator: intro-006
 ---
 
-游戏规则 `max_command_sequence_length` 接受的值可以是
-
-## 选项
-
-- `true`
-- `38916` {correct}
-- `-12837`
-- `yes`
+在 Java 版中，游戏规则 `{{ruleId}}`（{{ruleName}}）接受的值可以是
 
 ## 解析
 
-游戏规则 `max_command_sequence_length` 描述的是命令连锁执行的最大数量，显然它不能用布尔值表示，也不能用小于0的数字表示。
+{{explanation}}

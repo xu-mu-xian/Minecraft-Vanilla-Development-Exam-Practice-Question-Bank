@@ -92,9 +92,11 @@ export function escapeHtml(value) {
 
 /**
  * 用生成器返回的 vars 替换 {{name}} 占位符。
- * 返回值已经做过 HTML 转义，可以直接交给 Markdown 渲染器。
+ * 返回值是尚未转义的 Markdown 文本，交给关闭了原始 HTML 的 Markdown
+ * 渲染器统一处理：代码块中的 `<targets>` 等尖括号会正常显示，
+ * 正文中的 `<script>` 等标签仍只会作为纯文本出现，不会执行。
  */
-export function interpolateHtml(template, vars, label = '模板') {
+export function interpolateMarkdown(template, vars, label = '模板') {
   return String(template).replace(/\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g, (match, key) => {
     if (!Object.prototype.hasOwnProperty.call(vars, key)) {
       throw new Error(`${label} 使用了未定义的变量 {{${key}}}`);
@@ -107,6 +109,9 @@ export function interpolateHtml(template, vars, label = '模板') {
     ) {
       throw new Error(`${label} 的变量 ${key} 必须是非空的字符串、数字或布尔值`);
     }
-    return escapeHtml(value);
+    return String(value);
   });
 }
+
+/** 旧名称保留为兼容别名；当前按 Markdown 文本插值，不再预先做 HTML 转义。 */
+export const interpolateHtml = interpolateMarkdown;

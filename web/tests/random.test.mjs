@@ -6,7 +6,9 @@ import {
   escapeHtml,
   hashString,
   interpolateHtml,
+  interpolateMarkdown,
 } from '../src/core/random.js';
+import { renderMarkdown } from '../src/markdown.js';
 
 test('相同种子产生完全相同的随机序列，不同种子通常不同', () => {
   const draw = (seed) => {
@@ -52,15 +54,33 @@ test('哈希稳定且随输入变化', () => {
   assert.notEqual(hashString('mcvd-a'), hashString('mcvd-b'));
 });
 
-test('HTML 转义与插值会转义生成值，并拒绝未定义或空值', () => {
+test('HTML 转义工具保留，Markdown 插值原样传递尖括号并拒绝未定义或空值', () => {
   assert.equal(escapeHtml(`<a href="x">'&'</a>`), '&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;');
   assert.equal(
-    interpolateHtml('<p>{{ value }} / {{label}}</p>', { value: `<b>${0}</b>`, label: 'ok' }),
-    '<p>&lt;b&gt;0&lt;/b&gt; / ok</p>',
+    interpolateMarkdown('<p>{{ value }} / {{label}}</p>', { value: `<b>${0}</b>`, label: 'ok' }),
+    '<p><b>0</b> / ok</p>',
   );
-  assert.equal(interpolateHtml('{{ flag }}', { flag: false }), 'false');
-  assert.throws(() => interpolateHtml('{{missing}}', {}), /未定义的变量/);
-  assert.throws(() => interpolateHtml('{{empty}}', { empty: '' }), /必须是非空/);
-  assert.throws(() => interpolateHtml('{{bad}}', { bad: Number.NaN }), /必须是非空/);
-  assert.equal(interpolateHtml('{{not-a-key}}', {}), '{{not-a-key}}');
+  assert.equal(interpolateMarkdown('{{ flag }}', { flag: false }), 'false');
+  assert.throws(() => interpolateMarkdown('{{missing}}', {}), /未定义的变量/);
+  assert.throws(() => interpolateMarkdown('{{empty}}', { empty: '' }), /必须是非空/);
+  assert.throws(() => interpolateMarkdown('{{bad}}', { bad: Number.NaN }), /必须是非空/);
+  assert.equal(interpolateMarkdown('{{not-a-key}}', {}), '{{not-a-key}}');
+  assert.equal(interpolateHtml, interpolateMarkdown);
+});
+
+test('代码围栏中的尖括号只转义一次，正文中的 HTML 标签仍不执行', () => {
+  const source = interpolateMarkdown('语法：\n\n```text\n{{syntax}}\n```\n', {
+    syntax: 'pardon <targets> [<reason>]',
+  });
+  assert.ok(source.includes('pardon <targets> [<reason>]'));
+  const html = renderMarkdown(source);
+  assert.ok(html.includes('pardon &lt;targets&gt; [&lt;reason&gt;]'));
+  assert.ok(!html.includes('&amp;lt;'));
+  assert.ok(!html.includes('<targets>'));
+
+  const renderedText = renderMarkdown(interpolateMarkdown('{{value}}', {
+    value: '<script>alert(1)</script>',
+  }));
+  assert.ok(renderedText.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
+  assert.ok(!renderedText.includes('<script>'));
 });
