@@ -7,6 +7,7 @@ import { instantiateQuestion } from '../src/core/engine.js';
 import { renderMarkdown } from '../src/markdown.js';
 import { generators } from '../.generated/generators.js';
 import { JAVA_GAME_RULES } from '../content/generators/intro-006.js';
+import { commands } from '../content/generators/_lib/command_table.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const bank = JSON.parse(await readFile(path.join(root, 'dist', 'data', 'bank.json'), 'utf8'));
@@ -455,6 +456,60 @@ test('intro-007 的语法解析在代码块中保留 < > 尖括号，不会被�
     assert.ok(!html.includes('&amp;gt;'));
     assert.ok(!html.includes('<targets>'), '未转义的尖括号不应直接出现在 HTML 中');
   }
+});
+
+test('intro-009 随机覆盖命令表权限等级，题干方向、选项和解析一致', () => {
+  const question = byId.get('intro-009');
+  assert.equal(question.generator, 'intro-009');
+  assert.equal(question.options, undefined, '生成器题的选项应来自生成器返回值');
+  assert.ok(question.prompt.includes('{{question}}'));
+  assert.ok(question.analysis.includes('{{explanation}}'));
+
+  const canRun = new Set([...commands.level_0, ...commands.level_2, ...commands.level_0_or_2]);
+  const cannotRun = new Set([...commands.level_3, ...commands.level_4]);
+  const allCommands = new Set([...canRun, ...cannotRun]);
+  assert.equal(canRun.size + cannotRun.size, allCommands.size, '权限表里的命令不应重复归类');
+
+  const seen = new Set();
+  const directions = new Set();
+  const correctLabels = new Set();
+  for (let index = 0; index < 800; index += 1) {
+    const instance = instantiateQuestion(question, { generators, seed: `intro009-${index}` });
+    const match = instance.prompt.match(/^下列命令 \*\*(可以|无法)\*\* 由命令方块执行的是$/);
+    assert.ok(match, `题干格式不正确：${instance.prompt}`);
+    const asksCan = match[1] === '可以';
+    directions.add(match[1]);
+    assert.equal(instance.options.length, 4);
+    assert.equal(new Set(instance.options.map((option) => option.text)).size, 4, '四个选项应互不相同');
+    assert.ok(instance.options.every((option) => allCommands.has(option.text)), '选项应来自命令权限表');
+
+    const correct = instance.options.filter((option) => option.correct);
+    assert.equal(correct.length, 1, '应当恰好只有一个正确选项');
+    correctLabels.add(correct[0].label);
+    seen.add(correct[0].text);
+    for (const option of instance.options) {
+      assert.equal(
+        asksCan ? canRun.has(option.text) : cannotRun.has(option.text),
+        option.correct,
+        `${option.text} 是否可由命令方块执行，应与题干方向和正确标记一致`,
+      );
+    }
+
+    assert.ok(instance.analysis.startsWith('命令方块的权限等级为 2。'));
+    const explanationLines = instance.analysis.split('\n').filter((line) => line.startsWith('- '));
+    assert.equal(explanationLines.length, 4, '解析应逐条说明四个选项');
+    for (const line of explanationLines) {
+      const parsed = line.match(/^- `([^`]+)`：所需权限等级为 ([0-9]+(?: 或 [0-9]+)?)，(可以|无法)由命令方块执行。$/);
+      assert.ok(parsed, `无法解析解析行：${line}`);
+      const option = instance.options.find((entry) => entry.text === parsed[1]);
+      assert.ok(option, `解析提到的 ${parsed[1]} 应在选项中`);
+      assert.equal(parsed[3] === '可以', canRun.has(parsed[1]), '解析中的权限判断应与权限表一致');
+    }
+  }
+
+  assert.deepEqual([...directions].sort(), ['可以', '无法'].sort(), '题干应出现两个方向');
+  assert.deepEqual([...seen].sort(), [...allCommands].sort(), '大量种子应能覆盖权限表中的全部命令');
+  assert.ok(correctLabels.size > 1, '正确选项的位置应随选项重排而变化');
 });
 
 test('只有顺序有语义的题目固定选项，其余静态单选题随种子重排', () => {

@@ -257,7 +257,7 @@ export default function generateExampleData(rng) {
 - 生成器题目的选项必须来自返回值的 `options`，格式为 `{ text, correct }`；题目正文里**不要**再写 `## 选项`。每个选项数量、正确项数量等规则仍然执行；单选题返回多个正确项会在构建时报错。
 - 生成器返回的选项同样受题目 `shuffleOptions` 控制。需要同时随机数据和选项时写 `shuffleOptions: true`；语义相关时写 `false`，让生成器决定顺序。
 - 数据题也可以生成简答题：只返回 `vars`，不返回 `options`，正文里写 `## 参考答案`。
-- 生成器在构建时和浏览器里都会执行，所以代码必须是浏览器可打包的纯 JavaScript：不要导入 Node 内置模块，不要读取本地文件，也不要在模块顶层抓网络；共享工具可放到 `content/generators/_lib/`，通过 import 使用（`_lib` 下的文件不会被当成题目生成器注册）。
+- 生成器在构建时和浏览器里都会执行，所以代码必须是浏览器可打包的纯 JavaScript：不要导入 Node 内置模块，不要读取本地文件，也不要在模块顶层抓网络；共享工具可放到 `content/generators/_lib/`，通过 import 使用（`_lib` 下的文件不会被当成题目生成器注册）。相对导入必须写完整 `.js` 后缀，例如 `import { commands } from "./_lib/command_table.js";`，否则构建时的 Node 原生 ESM 加载会报“找不到模块”。
 - 生成器文件名只能是小写字母、数字和连字符。没被任何题目引用的生成器会收到一条构建提示（不阻止构建）。
 - 构建会针对每个生成器题用 3 个检查种子实例化；如果答案数量不合法、选项重复、出现未定义变量或生成器报错，构建失败并给出对应的 Markdown 文件。
 

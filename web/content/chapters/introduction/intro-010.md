@@ -5,17 +5,11 @@ author: 徐木弦
 type: single
 order: 10
 shuffleOptions: true
+generator: intro-010
 ---
 
-下列命令仅限于多人游戏的是
-
-## 选项
-
-- `/debug`
-- `/seed`
-- `/team`
-- `/stop` {correct}
+下列命令{{question}}专用服务器的是
 
 ## 解析
 
-命令 `/stop` 用于关闭服务器。
+无。
