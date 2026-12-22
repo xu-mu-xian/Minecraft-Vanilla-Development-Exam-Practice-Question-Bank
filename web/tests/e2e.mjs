@@ -68,7 +68,17 @@ function locateItemForQuestion(id) {
   const chapterItems = bank.items.filter((item) => item.chapter === question.chapter);
   const itemIndex = chapterItems.findIndex((item) => item.questionIds.includes(id));
   assert.ok(itemIndex >= 0, `找不到包含 ${id} 的大题`);
-  return { item: chapterItems[itemIndex], index: itemIndex, total: chapterItems.length, subIndex: chapterItems[itemIndex].questionIds.indexOf(id) };
+  const slotStart = 1 + chapterItems.slice(0, itemIndex).reduce((sum, item) => sum + item.slots, 0);
+  const slotEnd = slotStart + chapterItems[itemIndex].slots - 1;
+  return {
+    item: chapterItems[itemIndex],
+    index: itemIndex,
+    total: chapterItems.length,
+    subIndex: chapterItems[itemIndex].questionIds.indexOf(id),
+    slotStart,
+    slotTotal: chapterItems.reduce((sum, item) => sum + item.slots, 0),
+    slotLabel: slotStart === slotEnd ? String(slotStart) : `${slotStart}–${slotEnd}`,
+  };
 }
 
 function expectedQuestion(questionId, seed) {
@@ -103,19 +113,19 @@ async function readProgress(page) {
 }
 
 async function waitForQuestion(page, id) {
-  const { index, total } = locateItemForQuestion(id);
-  await page.waitForFunction(({ current, total, qid }) => {
+  const { slotLabel, slotTotal } = locateItemForQuestion(id);
+  await page.waitForFunction(({ label, total, qid }) => {
     const line = document.querySelector('.toolbar-line');
     return Boolean(line)
-      && line.textContent.replace(/\s+/g, ' ').includes(`第 ${current} / ${total} 题`)
+      && line.textContent.replace(/\s+/g, ' ').includes(`第 ${label} / ${total} 题`)
       && Boolean(document.querySelector(`[data-question-id="${qid}"]`))
       && Boolean(document.querySelector(`form.question-form[data-question-id="${qid}"]`));
-  }, { current: index + 1, total, qid: id });
+  }, { label: slotLabel, total: slotTotal, qid: id });
 }
 
 async function goToQuestion(page, id) {
-  const { index } = locateItemForQuestion(id);
-  await page.locator(`.nav-pill[data-action="go-question"][data-index="${index}"]`).click();
+  const { index, subIndex } = locateItemForQuestion(id);
+  await page.locator(`.nav-pill[data-action="go-question"][data-index="${index}"][data-sub-index="${subIndex}"]`).click();
   await waitForQuestion(page, id);
 }
 
@@ -350,7 +360,7 @@ async function run() {
     check((await bodyText(page, '.practice-head .eyebrow')).trim() === '第 2 章 · 分章节练习', '坐标练习页应显示第 2 章编号');
     await page.goto(`${baseUrl}#/practice/nbt-format`);
     await waitForQuestion(page, 'nbt-001');
-    check(compact(await bodyText(page, '.toolbar-line')).includes('第1/1题'), 'NBT格式的 2 道小题应合并为 1 道材料题');
+    check(compact(await bodyText(page, '.toolbar-line')).includes('第1–2/2题'), 'NBT格式的 2 道小题应合并为一个材料页并占据题号 1–2');
     check((await page.locator('.material-card .material-question').count()) === 2, 'NBT 两道小题应在同一材料页中');
     check((await page.locator('[data-question-id="nbt-001"]').count()) === 1 && (await page.locator('[data-question-id="nbt-002"]').count()) === 1, 'NBT 两个小题都应出现在同页');
     await page.goto(`${baseUrl}#/practice/world-save-format`);
@@ -370,7 +380,7 @@ async function run() {
     check(compact(await bodyText(page, '.toolbar-line')).includes('第1/5题'), '模型章节应显示 5 题');
     await page.goto(`${baseUrl}#/practice/fonts`);
     await waitForQuestion(page, 'font-001');
-    check(compact(await bodyText(page, '.toolbar-line')).includes('第1/2题'), '字体章节的 4 道小题应合并为 2 道大题');
+    check(compact(await bodyText(page, '.toolbar-line')).includes('第1–3/4题'), '字体章节的首组材料应显示题号 1–3');
     check((await page.locator('.material-card .material-question').count()) === 3, '字体材料页应同时显示 3 道小题');
     check((await page.locator('[data-question-id="font-004"]').count()) === 0, '字体材料页不应把独立的第 4 题混入材料');
     await page.goto(`${baseUrl}#/practice/sounds`);
@@ -403,19 +413,29 @@ async function run() {
     await page.goto(`${baseUrl}#/practice/introduction`);
     await waitForQuestion(page, 'intro-043');
     let materialLine = compact(await bodyText(page, '.toolbar-line'));
-    check(materialLine.includes('第43/71题') && materialLine.includes('本题共2题') && !materialLine.includes('槽位'), '材料题应按大题导航并显示包含的题目数量');
+    check(materialLine.includes('第43–44/74题') && materialLine.includes('本题共2题') && !materialLine.includes('槽位'), '材料题应按实际题号范围导航并显示包含的题目数量');
+    const introNavNumbers = await page.locator('.question-nav .nav-number').allInnerTexts();
+    check(introNavNumbers.length === 74 && introNavNumbers.every((value, position) => Number(value) === position + 1), '题目导航应按实际题号不重不漏地显示 1–74');
     check((await page.locator('.material-card').count()) === 1, '共用材料的题目块应只占一个顶层卡片');
     check((await page.locator('.material-card .material-question').count()) === 2, '两道小题应同时显示在同一道材料题内');
     check((await bodyText(page, '.material-card .type-hint')).includes('共2道小题') && !(await bodyText(page, '.material-card')).includes('槽位'), '材料题页面不应出现内部术语槽位');
-    check(compact(await bodyText(page, '.material-card h2')) === '根据材料，回答以下2个小题', '材料题应使用统一的页面标题');
+    check(compact(await bodyText(page, '.material-card h2')) === '第 43 ~ 44 题', '材料题卡片标题应显示实际题号范围，与工具栏和题号导航一致');
     check((await page.locator('.material-card .question-author').count()) === 2 && (await page.locator('.material-card .question-author').allInnerTexts()).every((text) => text.trim() === '命题人：徐木弦'), '材料题中的每道小题都应显示命题人');
     check((await page.locator('#answer-feedback-intro-044').count()) === 0, '未作答的第二小题不应提前显示反馈');
     const materialItem = locateItemForQuestion('intro-043');
     assert.equal(materialItem.index, 42);
     assert.equal(materialItem.total, 71);
-    const materialNav = page.locator(`.nav-pill[data-action="go-question"][data-index="${materialItem.index}"]`);
-    check((await materialNav.getAttribute('aria-label')).includes('材料题，共 2 题'), '导航按钮应说明材料题包含两道小题');
-    check((await materialNav.locator('.nav-slots').innerText()).trim() === '2', '导航按钮应显示槽位徽标 2');
+    const materialFirst = page.locator(`.nav-pill[data-action="go-question"][data-index="${materialItem.index}"][data-sub-index="0"]`);
+    const materialSecond = page.locator(`.nav-pill[data-action="go-question"][data-index="${materialItem.index}"][data-sub-index="1"]`);
+    check((await page.locator(`.nav-pill[data-action="go-question"][data-index="${materialItem.index}"]`).count()) === 2, '材料题导航应拆分为每个小题一个独立按钮');
+    const firstMaterialLabel = await materialFirst.getAttribute('aria-label');
+    const secondMaterialLabel = await materialSecond.getAttribute('aria-label');
+    check(firstMaterialLabel.includes('第 43 题') && firstMaterialLabel.includes('材料题第 1 / 2 小题'), '第 43 题按钮应说明它是材料题第 1 小题');
+    check(secondMaterialLabel.includes('第 44 题') && secondMaterialLabel.includes('材料题第 2 / 2 小题'), '第 44 题按钮应说明它是材料题第 2 小题');
+    check((await materialFirst.locator('.nav-number').innerText()).trim() === '43' && (await materialSecond.locator('.nav-number').innerText()).trim() === '44', '材料题两个按钮应分别显示题号 43 和 44');
+    check((await materialFirst.getAttribute('aria-current')) === 'true' && (await materialSecond.getAttribute('aria-current')) === null, '初始进入材料题时只有材料开头对应的第 43 题应处于当前状态');
+    check((await page.locator('.nav-pill.is-material').count()) === 0, '材料题导航不应再使用跨列宽按钮');
+    check(compact(await bodyText(page, '.question-nav-count')).includes('74 个题号'), '题目导航计数应为实际题号总数 74');
     let materialSeed = await currentSeed(page);
     for (const [step, qid] of ['intro-043', 'intro-044'].entries()) {
       const exp = expectedQuestion(qid, materialSeed);
@@ -428,19 +448,39 @@ async function run() {
       materialLine = compact(await bodyText(page, '.toolbar-line'));
       check(materialLine.includes(`已答${step + 1}·答对${step + 1}`), `${qid} 作答后进度应累计`);
       if (step === 0) {
+        check((await materialFirst.getAttribute('class')).includes('is-correct') && !(await materialSecond.getAttribute('class')).includes('is-correct') && (await materialSecond.getAttribute('aria-label')).includes('未作答'), '只答第 1 小题时应只高亮第 43 题按钮，第 44 题仍显示未作答');
         check((await page.locator('#answer-feedback-intro-044').count()) === 0, '答完第一小题不应自动判第二小题');
         check(!(await page.locator('form.question-form[data-question-id="intro-044"] input[name="choice"]').first().isDisabled()), '第二小题应保持可作答');
       }
     }
     materialLine = compact(await bodyText(page, '.toolbar-line'));
     check(materialLine.includes('已答2·答对2') && materialLine.includes('本章共74题'), '材料题全部答完后应按小题累计进度');
-    check((await materialNav.getAttribute('class')).includes('is-correct') && (await materialNav.getAttribute('aria-label')).includes('已完成'), '材料题导航应显示整组已完成');
+    check((await materialFirst.getAttribute('class')).includes('is-correct') && (await materialSecond.getAttribute('class')).includes('is-correct'), '材料题两个小题按钮应分别显示已答对');
+    check((await materialSecond.getAttribute('aria-current')) === 'true' && (await materialFirst.getAttribute('aria-current')) === null, '刚答完第 2 小题后当前按钮应切换到第 44 题');
     check((await page.locator('.material-card .option.is-graded').count()) === 8, '两道小题的 8 个选项应全部呈现已判分状态');
 
     await page.reload();
     await waitForQuestion(page, 'intro-001');
     await goToQuestion(page, 'intro-043');
     check((await page.locator('#answer-feedback-intro-043').count()) === 1 && (await page.locator('#answer-feedback-intro-044').count()) === 1, '刷新应恢复同页两道小题的作答状态');
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await materialSecond.click();
+    await page.waitForFunction(() => {
+      const target = document.querySelector('.material-question[data-question-id="intro-044"]');
+      const top = target?.getBoundingClientRect().top ?? -1;
+      // 最后一小题下方的页面内容不足以把它顶到页面最上方，
+      // 浏览器会停在这个滚动极限；只要小题已滚入视野上部即可。
+      return top >= 60 && top <= window.innerHeight - 120;
+    });
+    check((await materialSecond.getAttribute('aria-current')) === 'true' && (await materialFirst.getAttribute('aria-current')) === null, '点击第 44 题导航应高亮第 2 小题按钮');
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await materialFirst.click();
+    await page.waitForFunction(() => {
+      const target = document.querySelector('.material-card');
+      const top = target?.getBoundingClientRect().top ?? -1;
+      return top >= 60 && top <= 220;
+    });
+    check((await materialFirst.getAttribute('aria-current')) === 'true' && (await materialSecond.getAttribute('aria-current')) === null, '点击第 43 题导航应回到材料题开头并高亮第 1 小题按钮');
 
     await goToQuestion(page, 'intro-057');
     check((await page.locator('.material-card .material-question').count()) === 2, '另一组材料题应同页显示两道小题');
@@ -452,18 +492,19 @@ async function run() {
     await page.locator('#answer-feedback-intro-057').waitFor();
     check((await page.locator('#answer-feedback-intro-058').count()) === 0, '只答一小题时另一小题应仍未作答');
     const partialItem = locateItemForQuestion('intro-057');
-    const partialNav = page.locator(`.nav-pill[data-action="go-question"][data-index="${partialItem.index}"]`);
-    check((await partialNav.getAttribute('class')).includes('is-partial') && (await partialNav.getAttribute('aria-label')).includes('已答 1 / 2'), '只答一小题后导航应显示部分完成');
+    const partialFirst = page.locator(`.nav-pill[data-action="go-question"][data-index="${partialItem.index}"][data-sub-index="0"]`);
+    const partialSecond = page.locator(`.nav-pill[data-action="go-question"][data-index="${partialItem.index}"][data-sub-index="1"]`);
+    check((await partialFirst.getAttribute('class')).includes('is-correct') && !(await partialSecond.getAttribute('class')).includes('is-correct') && (await partialSecond.getAttribute('aria-label')).includes('未作答'), '只答材料题第 1 小题后应只高亮对应按钮，第 2 小题仍为未作答');
     stored = await readProgress(page);
     assert.deepEqual(stored.chapters.introduction.questions.map((record) => record.id).sort(), ['intro-043', 'intro-044', 'intro-057']);
-    await partialNav.click();
+    await partialFirst.click();
     await waitForQuestion(page, 'intro-057');
     const beforeRetrySeed = await currentSeed(page);
     await page.locator('[data-question-id="intro-057"] [data-action="retry"]').click();
     await waitForSeedChange(page, beforeRetrySeed);
     await waitForQuestion(page, 'intro-057');
     check((await page.locator('#answer-feedback-intro-057').count()) === 0 && (await page.locator('#answer-feedback-intro-058').count()) === 0, '重做一小题不应影响其他大题或其他小题');
-    check((await partialNav.getAttribute('class')).includes('is-partial') === false, '清除唯一已答小题后导航不应再显示部分完成');
+    check(!(await partialFirst.getAttribute('class')).includes('is-correct') && !(await partialSecond.getAttribute('class')).includes('is-correct'), '清除唯一已答小题后两个导航按钮都不应再显示已答对');
     stored = await readProgress(page);
     assert.deepEqual(stored.chapters.introduction.questions.map((record) => record.id).sort(), ['intro-043', 'intro-044']);
     console.log('✓ 材料题：共用材料同页展示、计题统计、分小题判分、部分完成状态与单小题重做正常');

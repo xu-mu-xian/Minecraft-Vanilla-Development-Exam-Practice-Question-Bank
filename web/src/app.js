@@ -193,45 +193,25 @@ function itemQuestions(item) {
   return item.questionIds.map((id) => questionById.get(id)).filter(Boolean);
 }
 
-function summarizeItem(item, scope = item.chapter) {
-  const questions = itemQuestions(item);
-  const states = questions.map((question) => ({
-    question,
-    record: activeRecord(progress, scope, question),
-  }));
-  const answered = states.filter((state) => state.record).length;
-  const correct = states.filter((state) => state.record?.status === 'correct').length;
-  if (item.kind === 'question') {
-    const status = states[0]?.record?.status ?? null;
-    return {
-      questions,
-      answered,
-      correct,
-      status,
-      glyph: status ? STATUS_GLYPH[status] : '',
-      statusLabel: status ? STATUS_TEXT[status] : '未作答',
-    };
+function questionNavState(question, scope, examDraft = false) {
+  if (examDraft) {
+    const response = session?.examResponses?.[question.id];
+    const filled = question.type === 'essay'
+      ? (response?.answer ?? '').trim() !== ''
+      : (response?.selected?.length ?? 0) > 0;
+    return filled
+      ? { status: 'partial', glyph: '•', statusLabel: '已填写' }
+      : { status: null, glyph: '', statusLabel: '未作答' };
   }
-  if (answered === 0) {
-    return { questions, answered, correct, status: null, glyph: '', statusLabel: '未作答' };
+  const record = activeRecord(progress, scope, question);
+  if (!record) {
+    return { status: null, glyph: '', statusLabel: '未作答' };
   }
-  if (answered < questions.length) {
-    return {
-      questions,
-      answered,
-      correct,
-      status: 'partial',
-      glyph: '…',
-      statusLabel: `已答 ${answered} / ${questions.length}`,
-    };
-  }
-  if (states.some((state) => state.record?.status === 'incorrect')) {
-    return { questions, answered, correct, status: 'incorrect', glyph: '×', statusLabel: '已作答，有错误' };
-  }
-  if (states.every((state) => state.record?.status === 'ungraded')) {
-    return { questions, answered, correct, status: 'ungraded', glyph: '–', statusLabel: '已作答，不计分' };
-  }
-  return { questions, answered, correct, status: 'correct', glyph: '✓', statusLabel: '已完成' };
+  return {
+    status: record.status,
+    glyph: STATUS_GLYPH[record.status] ?? '',
+    statusLabel: STATUS_TEXT[record.status] ?? '已作答',
+  };
 }
 
 function makeSeed() {
@@ -730,7 +710,7 @@ function renderEssayArea(question, instance, record) {
   ${feedbackAndReference}`;
 }
 
-function renderQuestionBody(question, item, subIndex) {
+function renderQuestionBody(question, item, subIndex, itemNumber) {
   const record = activeRecord(progress, session.scope, question);
   const instanceSeed = record ? record.seed : session.seed;
   const instance = instantiateQuestion(question, { generators, seed: instanceSeed });
@@ -743,7 +723,7 @@ function renderQuestionBody(question, item, subIndex) {
   const answerArea = question.type === 'essay'
     ? renderEssayArea(question, instance, record)
     : renderChoiceArea(question, instance, record);
-  const title = question.title || (item.kind === 'material' ? `第 ${subIndex + 1} 小题` : `第 ${session.index + 1} 题`);
+  const title = question.title || (item.kind === 'material' ? `第 ${subIndex + 1} 小题` : `第 ${itemNumber} 题`);
   const titleId = `question-title-${question.id}`;
 
   if (item.kind === 'material') {
@@ -808,31 +788,6 @@ function countExamDraftFilled(current) {
   return filled;
 }
 
-function draftItemState(item) {
-  const questions = itemQuestions(item);
-  let answered = 0;
-  for (const question of questions) {
-    const response = session.examResponses?.[question.id];
-    const hasAnswer = question.type === 'essay'
-      ? (response?.answer ?? '').trim() !== ''
-      : (response?.selected?.length ?? 0) > 0;
-    if (hasAnswer) {
-      answered += 1;
-    }
-  }
-  if (answered === 0) {
-    return { questions, answered, correct: 0, status: null, glyph: '', statusLabel: '未作答' };
-  }
-  return {
-    questions,
-    answered,
-    correct: 0,
-    status: 'partial',
-    glyph: '•',
-    statusLabel: answered === questions.length ? '已填写' : `已填 ${answered} / ${questions.length}`,
-  };
-}
-
 function examScore(current) {
   let correct = 0;
   let incorrect = 0;
@@ -878,7 +833,7 @@ function renderExamResult(current) {
   </section>`;
 }
 
-function renderPractice({ keepScroll = false, focusId = null } = {}) {
+function renderPractice({ keepScroll = false, focusId = null, scrollTarget = null } = {}) {
   if (!session) {
     return;
   }
@@ -890,11 +845,22 @@ function renderPractice({ keepScroll = false, focusId = null } = {}) {
   const examSubmitted = isExam && session.submitted;
   const item = items[index];
   const questions = itemQuestions(item);
+  const currentSubIndex = Math.min(
+    Math.max(Number.isInteger(session.subIndex) ? session.subIndex : 0, 0),
+    Math.max(0, questions.length - 1),
+  );
   const allQuestions = sessionQuestions(session);
+  let slotCursor = 1;
+  for (let i = 0; i < index; i += 1) {
+    slotCursor += items[i].slots;
+  }
+  const slotStart = slotCursor;
+  const slotEnd = slotCursor + item.slots - 1;
+  const slotLabel = slotStart === slotEnd ? `${slotStart}` : `${slotStart}–${slotEnd}`;
 
   let renderedQuestions;
   try {
-    renderedQuestions = questions.map((question, subIndex) => renderQuestionBody(question, item, subIndex));
+    renderedQuestions = questions.map((question, subIndex) => renderQuestionBody(question, item, subIndex, slotStart));
   } catch (error) {
     console.error(error);
     setTitle(session.title || '练习');
@@ -918,35 +884,26 @@ function renderPractice({ keepScroll = false, focusId = null } = {}) {
   const filled = examDraft ? countExamDraftFilled(session) : 0;
   const answeredForBar = examDraft ? filled : summary.answered;
   const percent = summary.total > 0 ? Math.round((answeredForBar / summary.total) * 100) : 0;
-  let slotCursor = 1;
-  for (let i = 0; i < index; i += 1) {
-    slotCursor += items[i].slots;
-  }
-  const slotStart = slotCursor;
-  const slotEnd = slotCursor + item.slots - 1;
-  const slotLabel = slotStart === slotEnd ? `${slotStart}` : `${slotStart}–${slotEnd}`;
 
   let navCursor = 1;
   const navButtons = items.map((navItem, itemIndex) => {
     const navSlotStart = navCursor;
-    const navSlotEnd = navCursor + navItem.slots - 1;
-    const navSlotLabel = navSlotStart === navSlotEnd ? `${navSlotStart}` : `${navSlotStart}–${navSlotEnd}`;
     navCursor += navItem.slots;
-    const state = examDraft ? draftItemState(navItem) : summarizeItem(navItem, scope);
-    const statusClass = state.status ? ` is-${state.status}` : '';
-    const mark = state.glyph;
-    const slotBadge = navItem.slots > 1
-      ? `<span class="nav-slots" aria-hidden="true">${navItem.slots}</span>`
-      : '';
-    const currentClass = itemIndex === index ? ' is-current' : '';
-    const displayLabel = isChapter ? `${itemIndex + 1}` : navSlotLabel;
-    const displayNumber = isChapter ? itemIndex + 1 : navSlotStart;
-    const label = `第 ${displayLabel} 题${navItem.kind === 'material' ? `，材料题，共 ${navItem.slots} 题` : ''}，${state.statusLabel}${itemIndex === index ? '，当前题' : ''}`;
-    return `<button type="button" class="nav-pill${statusClass}${currentClass}" data-action="go-question" data-index="${itemIndex}" aria-label="${esc(label)}" title="${esc(label)}"${itemIndex === index ? ' aria-current="true"' : ''}>
-      <span class="nav-number">${displayNumber}</span>
-      ${slotBadge}
-      <span class="nav-mark" aria-hidden="true">${mark}</span>
-    </button>`;
+    return itemQuestions(navItem).map((navQuestion, subIndex) => {
+      const number = navSlotStart + subIndex;
+      const state = questionNavState(navQuestion, scope, examDraft);
+      const statusClass = state.status ? ` is-${state.status}` : '';
+      const isCurrent = itemIndex === index && subIndex === currentSubIndex;
+      const currentClass = isCurrent ? ' is-current' : '';
+      const materialLabel = navItem.kind === 'material'
+        ? `，材料题第 ${subIndex + 1} / ${navItem.slots} 小题`
+        : '';
+      const label = `第 ${number} 题${materialLabel}，${state.statusLabel}${isCurrent ? '，当前题' : ''}`;
+      return `<button type="button" class="nav-pill${statusClass}${currentClass}" data-action="go-question" data-index="${itemIndex}" data-sub-index="${subIndex}" aria-label="${esc(label)}" title="${esc(label)}"${isCurrent ? ' aria-current="true"' : ''}>
+        <span class="nav-number">${number}</span>
+        <span class="nav-mark" aria-hidden="true">${state.glyph}</span>
+      </button>`;
+    }).join('\n');
   }).join('\n');
 
   const savedSeeds = questions
@@ -974,7 +931,7 @@ function renderPractice({ keepScroll = false, focusId = null } = {}) {
         <span class="type-badge material-badge">材料题</span>
         <span class="type-hint">共 ${questions.length} 道小题</span>
       </div>
-      <h2>根据材料，回答以下${questions.length}个小题</h2>
+      <h2>第 ${slotStart} ~ ${slotEnd} 题</h2>
       <div class="prose material-prompt">${renderMarkdown(item.prompt)}</div>
       ${renderedQuestions.join('\n')}
     </article>`;
@@ -983,11 +940,8 @@ function renderPractice({ keepScroll = false, focusId = null } = {}) {
   }
 
   const scopeWord = isChapter ? '本章' : '本轮';
-  let positionLine = `第 <strong>${index + 1}</strong> / ${items.length} 题${item.slots > 1 ? ` · 本题共 ${item.slots} 题` : ''}`;
+  const positionLine = `第 <strong>${slotLabel}</strong> / ${summary.total} 题${item.slots > 1 ? ` · 本题共 ${item.slots} 题` : ''}`;
   let summaryLine = `已答 ${summary.answered} · 答对 ${summary.correct} · ${scopeWord}共 ${summary.total} 题`;
-  if (!isChapter) {
-    positionLine = `第 <strong>${slotLabel}</strong> / ${summary.total} 题${item.slots > 1 ? ` · 本题共 ${item.slots} 题` : ''}`;
-  }
   if (examDraft) {
     summaryLine = `已填 <span id="exam-draft-progress">${filled} / ${summary.total} 题</span> · 满分 ${EXAM_RULES.maxScore} 分`;
   } else if (examSubmitted) {
@@ -1047,7 +1001,7 @@ function renderPractice({ keepScroll = false, focusId = null } = {}) {
             <p class="question-nav-eyebrow">QUESTION MAP</p>
             <div class="question-nav-title">题目导航</div>
           </div>
-          <span class="question-nav-count">${items.length} 个题号</span>
+          <span class="question-nav-count">${summary.total} 个题号</span>
         </div>
         <nav class="question-nav" aria-label="题目导航">${navButtons}</nav>
       </aside>
@@ -1077,6 +1031,12 @@ function renderPractice({ keepScroll = false, focusId = null } = {}) {
     } else if (keepScroll) {
       window.scrollTo(0, scrollY);
     }
+  } else if (scrollTarget?.kind === 'question') {
+    const target = appRoot.querySelector(`.material-question[data-question-id="${scrollTarget.id}"]`);
+    target?.scrollIntoView({ block: 'start', behavior: 'auto' });
+  } else if (scrollTarget?.kind === 'card') {
+    const target = appRoot.querySelector('.practice-content .question-card');
+    target?.scrollIntoView({ block: 'start', behavior: 'auto' });
   } else if (keepScroll) {
     window.scrollTo(0, scrollY);
   } else {
@@ -1084,12 +1044,22 @@ function renderPractice({ keepScroll = false, focusId = null } = {}) {
   }
 }
 
-function goToItem(nextIndex) {
+function goToItem(nextIndex, nextSubIndex = 0) {
   if (!session || !Number.isInteger(nextIndex) || nextIndex < 0 || nextIndex >= session.items.length) {
     return;
   }
+  const targetItem = session.items[nextIndex];
+  const targetQuestions = itemQuestions(targetItem);
+  const safeSubIndex = Math.min(
+    Math.max(Number.isInteger(nextSubIndex) ? nextSubIndex : 0, 0),
+    Math.max(0, targetQuestions.length - 1),
+  );
   session.index = nextIndex;
-  renderPractice();
+  session.subIndex = safeSubIndex;
+  const scrollTarget = targetItem.kind === 'material' && safeSubIndex > 0
+    ? { kind: 'question', id: targetQuestions[safeSubIndex].id }
+    : { kind: 'card' };
+  renderPractice({ scrollTarget });
 }
 
 function handleReseed() {
@@ -1125,6 +1095,10 @@ function handleRetry(questionId) {
   const question = questionId ? questions.find((candidate) => candidate.id === questionId) : questions[0];
   if (!question) {
     return;
+  }
+  const questionIndex = questions.findIndex((candidate) => candidate.id === question.id);
+  if (questionIndex >= 0) {
+    session.subIndex = questionIndex;
   }
   const removed = deleteRecord(progress, session.scope, question.id);
   if (!removed) {
@@ -1167,9 +1141,12 @@ function handleSubmit(event) {
     return;
   }
   const question = questionById.get(form.dataset.questionId);
-  if (!question || !itemQuestions(session.items[session.index]).some((candidate) => candidate.id === question.id)) {
+  const currentQuestions = itemQuestions(session.items[session.index]);
+  const submittedSubIndex = question ? currentQuestions.findIndex((candidate) => candidate.id === question.id) : -1;
+  if (!question || submittedSubIndex < 0) {
     return;
   }
+  session.subIndex = submittedSubIndex;
   const record = activeRecord(progress, session.scope, question);
 
   if (question.type === 'essay') {
@@ -1265,9 +1242,12 @@ function handlePracticeInput(event) {
   }
   const questionId = form.dataset.questionId;
   const question = questionById.get(questionId);
-  if (!question || !itemQuestions(session.items[session.index]).some((candidate) => candidate.id === questionId)) {
+  const currentQuestions = itemQuestions(session.items[session.index]);
+  const answeredSubIndex = question ? currentQuestions.findIndex((candidate) => candidate.id === questionId) : -1;
+  if (!question || answeredSubIndex < 0) {
     return;
   }
+  session.subIndex = answeredSubIndex;
 
   const attempt = ensureExamAttempt(session.scope);
   const existing = attempt.responses[questionId] ?? { selected: [], answer: '' };
@@ -1368,7 +1348,7 @@ function handleDelegatedClick(event) {
   } else if (action === 'submit-exam') {
     handleExamSubmit();
   } else if (action === 'go-question' && session) {
-    goToItem(Number(trigger.dataset.index));
+    goToItem(Number(trigger.dataset.index), Number(trigger.dataset.subIndex ?? 0));
   }
 }
 
@@ -1405,6 +1385,7 @@ function handleRoute() {
         questions: chapterQuestions(chapter.id),
         seed: route.seed || makeSeed(),
         index: 0,
+        subIndex: 0,
       };
       replacePracticeHash();
       renderPractice();
@@ -1434,6 +1415,7 @@ function handleRoute() {
         examResponses: attempt.responses,
         submitted: Boolean(attempt.submitted),
         index: 0,
+        subIndex: 0,
         title: '考试模式',
         description: '从全题库随机抽取 40 道选择题和 7 道大题，共 47 题；选择题每题 2 分，满分 80 分，简答题不计分。',
       };
@@ -1468,6 +1450,7 @@ function handleRoute() {
         summary,
         request,
         index: 0,
+        subIndex: 0,
         title: '随机掉落模式',
         description,
       };

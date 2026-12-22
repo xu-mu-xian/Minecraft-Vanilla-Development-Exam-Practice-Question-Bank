@@ -5,17 +5,11 @@ author: 徐木弦
 type: single
 order: 13
 shuffleOptions: true
+generator: intro-013
 ---
 
-默认游戏刻率下无延迟卡顿的情况下MSPT的值
-
-## 选项
-
-- 不小于50
-- 小于50
-- 大于50
-- 不大于50 {correct}
+{{question_text}}无延迟卡顿 MSPT 的值
 
 ## 解析
 
-MSPT和TPS的关系为$\text{MSPT} \times \text{TPS} \le 1000$，只有当MSPT值不大于50时才能保证TPS维持在20。
+MSPT 和 TPS的关系为 $\text{MSPT} \times \text{TPS} \le 1000$，只有当 MSPT 值不大于 {{max_mspt}} 时才能保证 TPS 维持在 {{tick_rate}}。

@@ -7,7 +7,8 @@ import { instantiateQuestion } from '../src/core/engine.js';
 import { renderMarkdown } from '../src/markdown.js';
 import { generators } from '../.generated/generators.js';
 import { JAVA_GAME_RULES } from '../content/generators/intro-006.js';
-import { commands } from '../content/generators/_lib/command_table.js';
+import { commands_by_permission as commands } from '../content/generators/_lib/command_table.js';
+import { computeLoadLevels as computeIntro012Levels, GRID_SIZE as INTRO012_GRID_SIZE, CLUE_COUNT as INTRO012_CLUE_COUNT } from '../content/generators/intro-012.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const bank = JSON.parse(await readFile(path.join(root, 'dist', 'data', 'bank.json'), 'utf8'));
@@ -510,6 +511,150 @@ test('intro-009 随机覆盖命令表权限等级，题干方向、选项和解�
   assert.deepEqual([...directions].sort(), ['可以', '无法'].sort(), '题干应出现两个方向');
   assert.deepEqual([...seen].sort(), [...allCommands].sort(), '大量种子应能覆盖权限表中的全部命令');
   assert.ok(correctLabels.size > 1, '正确选项的位置应随选项重排而变化');
+});
+
+test('intro-012 随机生成 7×7 加载等级图，A 的位置、已知区块、题解图与答案一致', () => {
+  const question = byId.get('intro-012');
+  assert.equal(question.generator, 'intro-012');
+  assert.equal(question.options, undefined, '生成器题的选项应来自生成器返回值');
+  assert.ok(question.prompt.includes('{{questionImage}}'));
+  assert.ok(question.analysis.includes('{{explanation}}') && question.analysis.includes('{{answerImage}}'));
+
+  assert.equal(INTRO012_GRID_SIZE, 7);
+  assert.equal(INTRO012_CLUE_COUNT, 4);
+  const cellGroups = (svg) => [...svg.matchAll(/<g data-cell="(\d+),(\d+)" data-level="(\d*)"( data-target="true")?>/g)].map((match) => ({
+    row: Number(match[1]),
+    col: Number(match[2]),
+    level: match[3] === '' ? null : Number(match[3]),
+    target: Boolean(match[4]),
+  }));
+  const decodeSvg = (imageUrl) => decodeURIComponent(imageUrl.slice(imageUrl.indexOf(',') + 1));
+
+  const targetCells = new Set();
+  const clueSignatures = new Set();
+  const answers = new Set();
+  const correctLabels = new Set();
+  let firstInstance;
+
+  for (let index = 0; index < 300; index += 1) {
+    const instance = instantiateQuestion(question, { generators, seed: `intro012-${index}` });
+    if (!firstInstance) firstInstance = instance;
+    assert.ok(!instance.prompt.includes('{{') && !instance.analysis.includes('{{'));
+    const questionUrl = instance.prompt.match(/!\[加载等级题图\]\((data:image\/svg\+xml;charset=utf-8,[^)]+)\)/)?.[1];
+    const answerUrl = instance.analysis.match(/!\[加载等级题解图\]\((data:image\/svg\+xml;charset=utf-8,[^)]+)\)/)?.[1];
+    assert.ok(questionUrl, '题干应包含 SVG 题目图');
+    assert.ok(answerUrl, '解析应包含 SVG 题解图');
+
+    const questionCells = cellGroups(decodeSvg(questionUrl));
+    const answerCells = cellGroups(decodeSvg(answerUrl));
+    assert.equal(questionCells.length, 49, '题目图应恰好有 7×7 个格子');
+    assert.equal(answerCells.length, 49, '题解图应恰好有 7×7 个格子');
+    const target = questionCells.find((cell) => cell.target);
+    const clues = questionCells.filter((cell) => !cell.target && cell.level !== null);
+    assert.ok(target, '题目图应有且仅有一个区块 A');
+    assert.equal(questionCells.filter((cell) => cell.target).length, 1);
+    assert.equal(clues.length, 4, '题目图应有 4 个已知区块');
+    assert.equal(new Set(clues.map((cell) => `${cell.row},${cell.col}`)).size, 4);
+    assert.deepEqual([...new Set(clues.map((cell) => cell.level))].sort(), [29, 30, 31], '图中应出现 29、30、31 三种加载等级');
+    assert.equal(clues.some((cell) => cell.row === target.row && cell.col === target.col), false, 'A 与已知区块不能重合');
+    for (const [i, clue] of clues.entries()) {
+      assert.ok(Math.max(Math.abs(clue.row - target.row), Math.abs(clue.col - target.col)) >= 2, '已知区块应与 A 保持一定距离');
+      for (const other of clues.slice(i + 1)) {
+        assert.ok(Math.max(Math.abs(clue.row - other.row), Math.abs(clue.col - other.col)) >= 2, '已知区块应分散摆放');
+      }
+    }
+
+    const expectedLevels = computeIntro012Levels(clues);
+    for (const cell of answerCells) {
+      assert.equal(cell.level, expectedLevels[cell.row][cell.col], '题解图每个格子的等级应符合切比雪夫距离传播规则');
+      assert.equal(cell.target, cell.row === target.row && cell.col === target.col);
+    }
+    const expectedAnswer = expectedLevels[target.row][target.col];
+    assert.equal(instance.options.length, 4);
+    assert.equal(new Set(instance.options.map((option) => option.text)).size, 4);
+    assert.ok(instance.options.every((option) => /^\d+$/.test(option.text)), '选项应是整数');
+    const correct = instance.options.filter((option) => option.correct);
+    assert.equal(correct.length, 1);
+    assert.equal(correct[0].text, String(expectedAnswer), '正确选项应等于 A 的加载等级');
+    assert.equal(instance.analysis.includes(`区块 A 的加载等级为 ${expectedAnswer}`), true);
+    const explainedClues = instance.analysis.split('\n').filter((line) => line.startsWith('- 第 '));
+    assert.equal(explainedClues.length, 4, '解析应逐一列出四个已知区块');
+    assert.equal(explainedClues.some((line) => line.includes(`第 ${target.row + 1} 行第 ${target.col + 1} 列`)), false, '解析列的是已知区块，不应把 A 当成已知区块');
+
+    targetCells.add(`${target.row},${target.col}`);
+    clueSignatures.add(clues.map((cell) => `${cell.row},${cell.col},${cell.level}`).sort().join('|'));
+    answers.add(String(expectedAnswer));
+    correctLabels.add(correct[0].label);
+  }
+
+  assert.ok(targetCells.size > 20, 'A 的位置应在大量种子中随机变化');
+  assert.ok(clueSignatures.size > 100, '已知区块的位置和等级组合应随种子变化');
+  assert.ok(answers.size > 1, '答案应随图形数据变化');
+  assert.ok(correctLabels.size > 1, '正确选项的位置应随选项重排而变化');
+
+  const promptHtml = renderMarkdown(firstInstance.prompt);
+  const analysisHtml = renderMarkdown(firstInstance.analysis);
+  assert.ok(promptHtml.includes('<img src="data:image/svg+xml;charset=utf-8,'), 'SVG 题目图应由 Markdown 渲染成图片');
+  assert.ok(analysisHtml.includes('<img src="data:image/svg+xml;charset=utf-8,'), 'SVG 题解图应由 Markdown 渲染成图片');
+  assert.ok(analysisHtml.includes('katex-display'), '解析中的切比雪夫距离公式应正常渲染');
+
+  const svgPayload = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+  assert.ok(renderMarkdown(`![测试](${svgPayload})`).includes('<img src="data:image/svg+xml;'), 'SVG 只作为图片加载');
+  assert.ok(renderMarkdown(`[测试](${svgPayload})`).includes('href="#"'), 'SVG data URL 不能成为可点击链接');
+  assert.ok(!renderMarkdown('[测试](javascript:alert(1))').includes('href="javascript:'));
+  assert.ok(!renderMarkdown('![测试](data:image/svg+xml;base64,PHN2Zz4=)').includes('<img'), '只放行未编码的 SVG 图片数据 URL');
+});
+
+test('intro-016 随机切换正误方向、目标刻率和正确项位置，解析对应唯一答案', () => {
+  const question = byId.get('intro-016');
+  assert.equal(question.generator, 'intro-016');
+  assert.equal(question.options, undefined, '生成器题的选项应来自生成器返回值');
+  assert.equal(question.shuffleOptions, false, '四个选项按 A/B/C/D 的固定主题顺序排列');
+  assert.ok(question.prompt.includes('{{question}}') && question.prompt.includes('{{tick_rate}}'));
+  assert.equal(question.analysis, '{{explain}}');
+
+  const tickRates = new Set();
+  const directions = new Set();
+  const correctLabels = new Set();
+  const correctTexts = new Set();
+  const topicByLabel = {
+    A: /单人游戏|服务器/,
+    B: /游戏刻率|步进|快进/,
+    C: /MSPT/,
+    D: /TPS/,
+  };
+
+  for (let index = 0; index < 600; index += 1) {
+    const instance = instantiateQuestion(question, { generators, seed: `intro016-${index}` });
+    assert.equal(instance.options.length, 4);
+    assert.equal(new Set(instance.options.map((option) => option.text)).size, 4, '四个选项不应重复');
+    assert.equal(instance.options.filter((option) => option.correct).length, 1, '必须恰好有一个正确选项');
+
+    const direction = instance.prompt.includes('**正确**') ? '正确' : '错误';
+    assert.ok(instance.prompt.includes(`**${direction}**`), '题干必须明确问“正确”或“错误”');
+    assert.ok(!instance.prompt.includes('{{') && !instance.analysis.includes('{{'));
+
+    const tickRate = Number(instance.prompt.match(/tick rate (\d+)/)?.[1]);
+    assert.ok([5, 8, 10, 20, 25, 40, 50].includes(tickRate), '目标游戏刻率应来自给定取值');
+    assert.ok(instance.options[1].text.includes(String(tickRate)), 'B 项应围绕当前目标游戏刻率表述');
+
+    const correct = instance.options.find((option) => option.correct);
+    assert.match(correct.text, topicByLabel[correct.label], '正确选项的主题应与固定选项位置相符');
+    const conclusion = [...instance.analysis.matchAll(/([A-D])\s*项(正确|错误)/g)].at(-1);
+    assert.ok(conclusion, '解析应指出具体选项及结论');
+    assert.equal(conclusion[1], correct.label, '解析指向的选项应与正确项一致');
+    assert.equal(conclusion[2], direction, '解析的正确/错误结论应与题干方向一致');
+
+    tickRates.add(tickRate);
+    directions.add(direction);
+    correctLabels.add(correct.label);
+    correctTexts.add(correct.text);
+  }
+
+  assert.deepEqual([...directions].sort(), ['正确', '错误'].sort(), '两种题干方向都应出现');
+  assert.deepEqual([...tickRates].sort((a, b) => a - b), [5, 8, 10, 20, 25, 40, 50]);
+  assert.deepEqual([...correctLabels].sort(), ['A', 'B', 'C', 'D'], '正确项应能落在四个固定位置');
+  assert.ok(correctTexts.size > 20, '正确答案的具体说法应随种子变化');
 });
 
 test('只有顺序有语义的题目固定选项，其余静态单选题随种子重排', () => {

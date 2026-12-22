@@ -1392,24 +1392,8 @@ a.chapter-card:focus-visible .chapter-arrow {
   text-align: center;
 }
 
-.nav-pill .nav-slots {
-  position: absolute;
-  top: -4px;
-  right: -3px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 14px;
-  height: 14px;
-  padding: 0 3px;
-  border-radius: 4px;
-  background: #e7eddf;
-  color: #42603a;
-  box-shadow: 0 0 0 2px var(--panel);
-  font-size: 0.55rem;
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: 0;
+.nav-pill .nav-number {
+  white-space: nowrap;
 }
 
 .nav-pill.is-partial {
@@ -1464,11 +1448,6 @@ a.chapter-card:focus-visible .chapter-arrow {
 .nav-pill.is-current.is-partial {
   background: #4c6a3c;
   border-color: #4c6a3c;
-  color: #fffdf5;
-}
-
-.nav-pill.is-current .nav-slots {
-  background: rgba(255, 253, 245, 0.18);
   color: #fffdf5;
 }
 
