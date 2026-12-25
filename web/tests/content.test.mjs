@@ -9,6 +9,7 @@ import { generators } from '../.generated/generators.js';
 import { JAVA_GAME_RULES } from '../content/generators/intro-006.js';
 import { commands_by_permission as commands } from '../content/generators/_lib/command_table.js';
 import { computeLoadLevels as computeIntro012Levels, GRID_SIZE as INTRO012_GRID_SIZE, CLUE_COUNT as INTRO012_CLUE_COUNT } from '../content/generators/intro-012.js';
+import { SERVER_PROPERTIES } from '../content/generators/_lib/server_properties.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const bank = JSON.parse(await readFile(path.join(root, 'dist', 'data', 'bank.json'), 'utf8'));
@@ -657,6 +658,178 @@ test('intro-016 随机切换正误方向、目标刻率和正确项位置，解�
   assert.ok(correctTexts.size > 20, '正确答案的具体说法应随种子变化');
 });
 
+test('intro-020 覆盖全部 67 个服务器属性，随机正误方向与唯一正确项一致', () => {
+  assert.equal(SERVER_PROPERTIES.length, 67);
+  assert.equal(new Set(SERVER_PROPERTIES.map((entry) => entry.name)).size, 67);
+  assert.equal(new Set(SERVER_PROPERTIES.map((entry) => entry.description)).size, 67);
+  assert.ok(SERVER_PROPERTIES.every((entry) => entry.name.length > 0 && entry.description.length > 0));
+  const propertyByName = new Map(SERVER_PROPERTIES.map((entry) => [entry.name, entry]));
+  const propertyByDescription = new Map(SERVER_PROPERTIES.map((entry) => [entry.description, entry]));
+
+  const question = byId.get('intro-020');
+  assert.equal(question.generator, 'intro-020');
+  assert.equal(question.options, undefined, '生成器题的选项来自生成器返回值');
+  assert.equal(question.shuffleOptions, true);
+  assert.ok(question.prompt.includes('**{{question}}**'));
+  assert.equal(question.analysis, '{{explain}}');
+
+  const seenPropertyNames = new Set();
+  const seenDescriptions = new Set();
+  const seenAnswerNames = new Set();
+  const seenCorrectStatementNames = new Set();
+  const directions = new Set();
+  const correctLabels = new Set();
+
+  for (let index = 0; index < 1000; index += 1) {
+    const instance = instantiateQuestion(question, { generators, seed: `intro020-${index}` });
+    assert.equal(instance.options.length, 4);
+    assert.equal(new Set(instance.options.map((option) => option.text)).size, 4, '四个选项的文字不应重复');
+    assert.equal(instance.options.filter((option) => option.correct).length, 1, '必须恰好有一个正确选项');
+    assert.ok(!instance.prompt.includes('{{') && !instance.analysis.includes('{{'));
+    assert.ok(!instance.analysis.includes('A 项') && !instance.analysis.includes('B 项') && !instance.analysis.includes('C 项') && !instance.analysis.includes('D 项'), '解析不应依赖会重排的选项字母');
+
+    const direction = instance.prompt.includes('**正确**') ? '正确' : '错误';
+    assert.ok(instance.prompt.includes(`**${direction}**`));
+    directions.add(direction);
+
+    const parsedOptions = instance.options.map((option) => {
+      const match = option.text.match(/^`([^`]+)` —— (.+)$/s);
+      assert.ok(match, `选项应写成“属性名 —— 描述”，实际为：${option.text}`);
+      const name = match[1];
+      const description = match[2];
+      assert.ok(propertyByName.has(name), `未知属性 ${name}`);
+      assert.ok(propertyByDescription.has(description), `描述不是来自属性表：${description}`);
+      return { name, description, option };
+    });
+
+    assert.equal(new Set(parsedOptions.map((entry) => entry.name)).size, 4, '同一题中不应重复属性');
+    for (const parsed of parsedOptions) {
+      const ownDescription = propertyByName.get(parsed.name).description;
+      parsed.statementIsCorrect = parsed.description === ownDescription;
+      seenPropertyNames.add(parsed.name);
+      seenDescriptions.add(parsed.description);
+    }
+
+    const selectedNames = new Set(parsedOptions.map((entry) => entry.name));
+    const correctOptionIndex = instance.options.findIndex((option) => option.correct);
+    const correctEntry = parsedOptions[correctOptionIndex];
+    correctLabels.add(instance.options[correctOptionIndex].label);
+    seenAnswerNames.add(correctEntry.name);
+    if (direction === '正确') {
+      assert.equal(correctEntry.statementIsCorrect, true, '问“正确”时答案项应使用自身的正确描述');
+      assert.equal(parsedOptions.filter((entry) => entry.statementIsCorrect).length, 1);
+    } else {
+      assert.equal(correctEntry.statementIsCorrect, false, '问“错误”时答案项应使用来自其他属性的错误描述');
+      assert.equal(parsedOptions.filter((entry) => !entry.statementIsCorrect).length, 1);
+    }
+
+    for (const parsed of parsedOptions) {
+      if (parsed.statementIsCorrect) {
+        seenCorrectStatementNames.add(parsed.name);
+        continue;
+      }
+      const source = propertyByDescription.get(parsed.description);
+      assert.notEqual(source.name, parsed.name);
+      assert.ok(!selectedNames.has(source.name), '错误描述应取自本题未出现的属性');
+      assert.ok(
+        instance.analysis.includes(`- \`${parsed.name}\` —— ${parsed.description}：说法错误。这段描述实际上是 \`${source.name}\` 的属性；\`${parsed.name}\` 的正确解释是：${propertyByName.get(parsed.name).description}`),
+        '解析应指出每个错误选项实际对应哪个属性，并给出选中属性的正确解释',
+      );
+    }
+
+    assert.ok(instance.analysis.includes(`因此，解释${direction}的属性项是 \`${correctEntry.name}\`。`), '解析结论应指向当前答案');
+    for (const parsed of parsedOptions) {
+      assert.ok(instance.analysis.includes(`\`${parsed.name}\` —— ${parsed.description}`), '解析应覆盖每个选项');
+    }
+  }
+
+  assert.equal(seenPropertyNames.size, SERVER_PROPERTIES.length, '大量种子应覆盖全部 67 个属性');
+  assert.equal(seenDescriptions.size, SERVER_PROPERTIES.length, '全部正确描述都应作为选项正文出现');
+  assert.equal(seenAnswerNames.size, SERVER_PROPERTIES.length, '全部属性都应至少作为一次答案');
+  assert.equal(seenCorrectStatementNames.size, SERVER_PROPERTIES.length, '全部属性都应至少有一次作为正确表述');
+  assert.deepEqual([...directions].sort(), ['正确', '错误'].sort());
+  assert.deepEqual([...correctLabels].sort(), ['A', 'B', 'C', 'D']);
+
+  const first = instantiateQuestion(question, { generators, seed: 'intro020-stable' });
+  const second = instantiateQuestion(question, { generators, seed: 'intro020-stable' });
+  assert.deepEqual(first, second, '同一随机种子应得到完全相同的题面、选项与解析');
+});
+
+test('intro-030 随机生成强加载区块题，答案与切比雪夫距离一致', () => {
+  const question = byId.get('intro-030');
+  assert.equal(question.generator, 'intro-030');
+  assert.equal(question.options, undefined, '生成器题的选项来自生成器返回值');
+  assert.equal(question.shuffleOptions, false);
+
+  const correctLabels = new Set();
+  const distancesSeen = new Set();
+  const prompts = new Set();
+
+  for (let index = 0; index < 300; index += 1) {
+    const instance = instantiateQuestion(question, { generators, seed: `intro030-${index}` });
+    assert.ok(!instance.prompt.includes('{{') && !instance.analysis.includes('{{'));
+    assert.ok(!instance.analysis.includes('undefined') && !instance.analysis.includes('NaN') && !instance.analysis.includes('[object Object]'));
+
+    const promptMatch = instance.prompt.match(/位于\$\((-?\d+),(-?\d+),(-?\d+)\)\$的玩家，其渲染距离和模拟距离均为 (\d+)，则以下属于强加载区块的是/);
+    assert.ok(promptMatch, `题干不符合预期：${instance.prompt}`);
+    const xp = Number(promptMatch[1]);
+    const yp = Number(promptMatch[2]);
+    const zp = Number(promptMatch[3]);
+    const distance = Number(promptMatch[4]);
+    assert.ok(xp >= -500 && xp <= 500 && zp >= -500 && zp <= 500);
+    assert.ok(yp >= -64 && yp <= 319);
+    assert.ok(distance >= 5 && distance <= 32);
+
+    const xc = Math.floor(xp / 16);
+    const zc = Math.floor(zp / 16);
+    assert.ok(
+      instance.analysis.includes(`\\frac{${xp}}{16} \\right\\rfloor,\\left\\lfloor \\frac{${zp}}{16} \\right\\rfloor]=[${xc},${zc}]$`),
+      `玩家所在区块应为 [${xc},${zc}]`,
+    );
+
+    assert.equal(instance.options.length, 4);
+    const parsedOptions = instance.options.map((option) => {
+      const match = option.text.match(/^\$\[(-?\d+),(-?\d+)\]\$$/);
+      assert.ok(match, `选项应为 $[x,z]$ 格式，实际为：${option.text}`);
+      const x = Number(match[1]);
+      const z = Number(match[2]);
+      return {
+        label: option.label,
+        correct: option.correct,
+        position: [x, z],
+        distance: Math.max(Math.abs(x - xc), Math.abs(z - zc)),
+      };
+    });
+    assert.equal(new Set(parsedOptions.map((option) => option.position.join(','))).size, 4, '四个选项坐标应互不相同');
+    const correctOptions = parsedOptions.filter((option) => option.correct);
+    assert.equal(correctOptions.length, 1, '必须恰好有一个正确选项');
+    for (const option of parsedOptions) {
+      if (option.correct) {
+        assert.ok(option.distance <= distance, `正确项应在强加载范围内，实际距离 ${option.distance}，distance=${distance}`);
+      } else {
+        assert.ok(option.distance > distance && option.distance <= 50, `干扰项应在 (${distance}, 50] 内，实际距离 ${option.distance}`);
+      }
+      const [x, z] = option.position;
+      const term = (value, pivot) => `${value}${pivot < 0 ? '+' : '-'}${Math.abs(pivot)}`;
+      assert.ok(
+        instance.analysis.includes(`d_\\infty(P,${option.label})=\\max(\\left|${term(x, xc)}\\right|,\\left|${term(z, zc)}\\right|)=${option.distance}`),
+        `${option.label} 项的解析距离应与坐标一致`,
+      );
+    }
+    correctLabels.add(correctOptions[0].label);
+    distancesSeen.add(distance);
+    prompts.add(instance.prompt);
+  }
+
+  assert.equal(correctLabels.size, 4, '打乱后正确项应出现在 A–D 各位置');
+  assert.ok(distancesSeen.size > 1, '渲染/模拟距离应随种子变化');
+  assert.ok(prompts.size > 1, '玩家位置应随种子变化');
+
+  const first = instantiateQuestion(question, { generators, seed: 'intro030-stable' });
+  const second = instantiateQuestion(question, { generators, seed: 'intro030-stable' });
+  assert.deepEqual(first, second, '同一种子应得到完全相同的题面、选项与解析');
+});
+
 test('只有顺序有语义的题目固定选项，其余静态单选题随种子重排', () => {
   for (const question of staticSingle) {
     const expected = !FIXED_ORDER_IDS.includes(question.id);
@@ -697,10 +870,9 @@ test('迁移内容保留题干、选项、解析与参考答案的关键部分',
   assert.ok(intro1.analysis.includes('项符合要求'));
 
   const q30 = byId.get('intro-030');
-  assert.deepEqual(q30.options.map((option) => option.text), ['$[5,-1]$', '$[7,2]$', '$[10,9]$', '$[4,6]$']);
-  assert.equal(q30.options[1].correct, true);
-  assert.ok(q30.analysis.includes('$$\nd_\\infty(P,A)='), '相邻的展示公式应分成独立公式块');
-  assert.equal(q30.analysis.includes('=6$$d_\\infty(P,B)'), false, '相邻公式之间不应发生分隔符粘连');
+  assert.equal(q30.generator, 'intro-030');
+  assert.equal(q30.options, undefined, '生成器题的选项来自生成器返回值');
+  assert.equal(q30.shuffleOptions, false);
 
   const q62 = byId.get('intro-062');
   assert.ok(q62.reference.includes('data\\minecraft\\advancement\\story\\obtain_armor.json'));

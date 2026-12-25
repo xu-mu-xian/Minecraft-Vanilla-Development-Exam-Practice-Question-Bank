@@ -4,25 +4,19 @@ chapter: introduction
 author: 徐木弦
 type: single
 order: 25
-shuffleOptions: true
+shuffleOptions: false
+generator: intro-025
 ---
 
 下列说法正确的条数为
 
-I. 所有的仅适用于多人游戏的命令都需要大于2的权限等级
+I. {{i}}
 
-II. 在聊天栏中可输入的命令字符数小于命令方块的最大字符数
+II. {{ii}}
 
-III. 在创建世界时禁用命令意味着所有命令在这个存档中均不可用
+III. {{iii}}
 
-IV. 生存模式的玩家在启用命令的存档中无法打开命令方块，也无法使用命令
-
-## 选项
-
-- 1
-- 2 {correct}
-- 3
-- 4
+IV. {{iv}}
 
 ## 解析
 
@@ -45,4 +39,4 @@ IV. 生存模式的玩家在启用命令的存档中无法打开命令方块，�
 | `/transfer` | 3 |
 | `/whitelist` | 3 |
 
-所以这些命令的权限等级不完全相同。I 错误，II 正确，III 正确，IV 正确，说法正确的条数为 3。
+{{explain}}，说法正确的条数为 {{answer}}。

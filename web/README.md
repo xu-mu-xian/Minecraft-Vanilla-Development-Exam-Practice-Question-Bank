@@ -40,11 +40,10 @@
 ```powershell
 cd web
 npm install
-npm run check
-npm run preview
+npm run dev
 ```
 
-然后打开 <http://127.0.0.1:4173/>。`npm run preview` 是仅监听本机的静态文件服务器；停止时按 `Ctrl+C`。
+然后打开 <http://127.0.0.1:4173/>。`npm run dev` 会先构建并运行测试，再保持本地预览服务器的监听，同时监视 `content/`、`src/`、`public/` 和构建脚本；保存改动后会自动重新构建并测试，刷新浏览器即可。停止时按 `Ctrl+C`。如果 4173 已被另一个预览进程占用，可改用 `npm run dev -- 4174`；也可以像以前一样分开运行 `npm run check` 和 `npm run preview`。
 
 常用命令：
 
@@ -52,6 +51,7 @@ npm run preview
 | --- | --- |
 | `npm run build` | 校验 Markdown 与生成器，生成 `dist/` |
 | `npm run preview` | 预览已经生成的 `dist/` |
+| `npm run dev` | 构建、测试并保持预览监听；保存源文件后自动重新构建和测试 |
 | `npm test` | 运行单元与内容测试（需要先构建） |
 | `npm run check` | 先构建，再运行单元与内容测试 |
 | `npm run test:e2e` | 可选的浏览器端验收，需要已启动预览和本机 Chromium/Edge |
@@ -313,5 +313,5 @@ npm run test:e2e
 1. 在 `content/course.yml` 增加或确认章节 `id`、按原书顺序排列的 `number` 和标题。
 2. 在 `content/chapters/` 下新建一个 `.md`，写 front matter 和题干、选项/解析（简答写参考答案）。
 3. 若题目需要数据随机，在 `content/generators/` 写生成器并在 front matter 写 `generator`，正文中用 `{{变量}}`。
-4. 运行 `npm run check`，再运行 `npm run preview` 在浏览器里检查题干、选项、正确答案和换种子后的结果。
+4. 运行 `npm run dev`（或先 `npm run check` 再 `npm run preview`），在浏览器里检查题干、选项、正确答案和换种子后的结果。
 5. 推送到 `main`，由 GitHub Actions 构建并部署到 Pages。
