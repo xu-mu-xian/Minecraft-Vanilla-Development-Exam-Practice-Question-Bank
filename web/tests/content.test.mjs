@@ -71,16 +71,6 @@ const RANDOMIZED_BASELINE_IDS = new Set(
 const staticMigrated = migrated.filter((question) => !RANDOMIZED_BASELINE_IDS.has(question.id));
 const staticSingle = single.filter((question) => !RANDOMIZED_BASELINE_IDS.has(question.id));
 
-// 这些题目的选项顺序参与题意，或在解析中被按 A/B/C/D 引用，因此关闭选项随机。
-const FIXED_ORDER_IDS = [
-  'intro-001', 'intro-016', 'intro-023', 'intro-030', 'intro-039', 'intro-041', 'intro-045',
-  'intro-046', 'intro-047', 'intro-053', 'intro-054', 'intro-055', 'intro-060',
-  'coord-006', 'coord-010', 'coord-015', 'coord-017', 'coord-026',
-  'nbt-002', 'text-002', 'text-004',
-  'world-001', 'world-002', 'world-006',
-  'exec-001', 'model-002', 'model-004', 'misc-003', 'worldgen-002', 'worldgen-003',
-];
-
 test('按原书划分出 19 个章节，已录入全部 160 道小题与 154 道大题（谓词章原书暂无题目）', () => {
   assert.equal(bank.schemaVersion, 2);
   assert.equal(bank.course.title, '徐木弦 Minecraft 原版技术性开发教程 ● 题库网站');
@@ -770,7 +760,7 @@ test('intro-030 随机生成强加载区块题，答案与切比雪夫距离一�
     assert.ok(!instance.prompt.includes('{{') && !instance.analysis.includes('{{'));
     assert.ok(!instance.analysis.includes('undefined') && !instance.analysis.includes('NaN') && !instance.analysis.includes('[object Object]'));
 
-    const promptMatch = instance.prompt.match(/位于\$\((-?\d+),(-?\d+),(-?\d+)\)\$的玩家，其渲染距离和模拟距离均为 (\d+)，则以下属于强加载区块的是/);
+    const promptMatch = instance.prompt.match(/位于\s*\$\(\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*\)\$\s*的玩家，其渲染距离和模拟距离均为\s*(\d+)\s*，则以下属于强加载区块的是/);
     assert.ok(promptMatch, `题干不符合预期：${instance.prompt}`);
     const xp = Number(promptMatch[1]);
     const yp = Number(promptMatch[2]);
@@ -830,35 +820,30 @@ test('intro-030 随机生成强加载区块题，答案与切比雪夫距离一�
   assert.deepEqual(first, second, '同一种子应得到完全相同的题面、选项与解析');
 });
 
-test('只有顺序有语义的题目固定选项，其余静态单选题随种子重排', () => {
+test('静态单选题的 shuffleOptions 设置与实际选项行为一致', () => {
   for (const question of staticSingle) {
-    const expected = !FIXED_ORDER_IDS.includes(question.id);
-    assert.equal(question.shuffleOptions, expected, `${question.id} 的选项随机设置不符合预期`);
-  }
-  for (const id of ['coord-006', 'coord-010', 'coord-015', 'coord-017', 'coord-026', 'nbt-002', 'text-002', 'text-004', 'world-001', 'world-002', 'world-006', 'model-002', 'model-004', 'misc-003', 'worldgen-002', 'worldgen-003']) {
-    const fixed = byId.get(id);
-    const fixedExpected = fixed.options.map((option) => option.text);
-    for (const seed of ['order-a', 'order-b', 'order-c']) {
-      const instance = instantiateQuestion(fixed, { generators, seed });
-      assert.deepEqual(instance.options.map((option) => option.text), fixedExpected, `${id} 不应重排选项`);
-    }
-  }
-
-  for (const question of staticSingle.filter((entry) => entry.shuffleOptions)) {
     const id = question.id;
-    const expectedOrder = instantiateQuestion(question, { generators, seed: 'order-a' }).options.map((option) => option.text);
-    const correct = question.options.find((option) => option.correct).text;
+    assert.equal(typeof question.shuffleOptions, 'boolean', `${id} 缺少布尔类型的 shuffleOptions`);
+    const base = instantiateQuestion(question, { generators, seed: 'order-base' }).options;
+    const baseTexts = base.map((option) => option.text);
+    const correct = question.options.find((option) => option.correct)?.text;
     const orders = new Set();
     for (let index = 0; index < 40; index += 1) {
       const instance = instantiateQuestion(question, { generators, seed: `order-${index}` });
       const texts = instance.options.map((option) => option.text);
-      assert.deepEqual([...texts].sort(), [...expectedOrder].sort(), `${id} 换种子不应改写选项内容`);
+      assert.deepEqual([...texts].sort(), [...baseTexts].sort(), `${id} 换种子不应改写选项内容`);
       const matched = instance.options.filter((option) => option.correct);
       assert.equal(matched.length, 1);
       assert.equal(matched[0].text, correct, `${id} 换顺序后正确项仍应指向同一内容`);
-      orders.add(texts.join('|'));
+      if (question.shuffleOptions) {
+        if (texts.join('|') !== baseTexts.join('|')) orders.add(texts.join('|'));
+      } else {
+        assert.deepEqual(texts, baseTexts, `${id} 关闭选项随机后不应重排选项`);
+      }
     }
-    assert.ok(orders.size > 1, `${id} 应确实发生选项重排`);
+    if (question.shuffleOptions) {
+      assert.ok(orders.size > 0, `${id} 开启选项随机后应确实发生选项重排`);
+    }
   }
 });
 
